@@ -610,8 +610,9 @@ function BoardImpl({
       const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
       seaDecor.push(...decorations({ q, r, terrain: kind, number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
     };
-    // Beyond the map is the unexplored edge of the world.
-    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i, true));
+    // With fog, beyond the map is the unexplored edge of the world; otherwise open sea.
+    const fogged = tiles.some((t) => t.terrain === 'fog');
+    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i, fogged));
     tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
 
     const land: ReactNode[] = [];
