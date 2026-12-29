@@ -103,7 +103,12 @@ src/games/<game-id>/  One folder per game (plugin)
   The room code is remembered, so they can rejoin under a new name.
 - **Kicking:** the VIP can tap a player in the lobby to remove them from the room.
 - **Screen stays on:** while connected, the phone uses the Screen Wake Lock API (needs HTTPS).
-  Where that isn't available (local HTTP, older iOS), it plays a tiny muted looping video instead.
+  On iOS, or where the wake lock isn't available, it also plays a tiny muted looping video.
+  That video must start inside a tap, so after an automatic reconnect it starts on the next tap.
+- **Phone stuck on "Found the room but couldn't link up with the TV":** newer Chrome versions
+  ask for permission to reach devices on the local network. If it was denied, the phone can't
+  connect to the TV over Wi-Fi (mobile data still works). Allow it under *Site settings →
+  Local network access* in Chrome, or in Android's app permissions for the browser.
 - **Chromecast:** `/tv/?receiver=1` (or a Chromecast user agent) starts the CAF receiver
   without a media player. The casting phone asks for the room code over the
   `urn:x-cast:se.partyhub.room` channel.
