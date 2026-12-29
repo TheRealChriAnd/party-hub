@@ -5,7 +5,7 @@ import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
 import {
   CARDS, COSTS, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
-  autoRoute, autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
+  autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
   type Card, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
@@ -87,7 +87,7 @@ export class EverlandsHost implements GameHost {
   }
 
   private newMap(count = this.ctx.players().length): GeneratedMap {
-    return generateMap(Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count)), this.random);
+    return generateMap(Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count)), this.random, { scattered: !!this.settings.features.randomWorld });
   }
 
   private get large(): boolean {
@@ -282,6 +282,7 @@ export class EverlandsHost implements GameHost {
       case 'SET_FEATURE':
         if (this.phase === 'setup' && vip && FEATURES.some((f) => f.id === a.id) && typeof a.on === 'boolean') {
           this.settings.features[a.id] = a.on;
+          if (a.id === 'randomWorld') this.resetMap(this.newMap());
           ok = true;
         }
         break;
@@ -307,7 +308,7 @@ export class EverlandsHost implements GameHost {
         if (mine && !this.placement?.auto && Number.isInteger(a.v)) ok = this.placeSettlement(seat, a.v);
         break;
       case 'PLACE_ROUTE':
-        if (mine && !this.placement?.auto && Number.isInteger(a.e) && typeof a.ship === 'boolean') ok = this.placeRoute(seat, a.e, a.ship);
+        if (mine && Number.isInteger(a.e) && typeof a.ship === 'boolean') ok = this.placeRoute(seat, a.e, a.ship);
         break;
       case 'BUILD_CITY':
         if (mine && this.phase === 'main' && Number.isInteger(a.v) && canBuildCity(this.view(), seat, a.v) && this.seats[seat].left.cities > 0 && this.pay(seat, 'city')) {
@@ -423,7 +424,7 @@ export class EverlandsHost implements GameHost {
     this.placementOrder = [...Array(n).keys(), ...[...Array(n).keys()].reverse()];
     this.placementStep = 0;
     this.current = this.placementOrder[0];
-    this.placement = { round: 1, vertex: null, auto: this.settings.features.autoPlace || undefined };
+    this.placement = { round: 1, auto: this.settings.features.autoPlace || this.fog || undefined };
     this.phase = 'placement';
     this.ctx.sound('start');
     if (this.placement.auto) this.scheduleAuto(AUTO_FIRST_MS);
@@ -445,20 +446,11 @@ export class EverlandsHost implements GameHost {
     const s = this.seats[seat];
     if (s.left.settlements <= 0) return false;
     if (this.phase === 'placement') {
-      if (this.placement?.vertex !== null || !canPlaceSettlement(this.view(), seat, v, true)) return false;
-      if (this.fog) {
-        const hexes = geometryFor(this.map.tiles).vertices[v].hexes;
-        this.reveal(seat, hexes, false);
-        if (hexes.every((h) => this.map.tiles[h].terrain === 'sea')) {
-          this.addLog({ k: 'splash', seat, at: v });
-          this.ctx.sound('skip');
-          return true;
-        }
-      }
+      if (!canPlaceSettlement(this.view(), seat, v, true)) return false;
+      this.revealAround(seat, [v], false);
       this.buildings[v] = { seat, city: false };
       s.left.settlements--;
-      this.placement = { ...this.placement!, vertex: v };
-      if (this.placement.round === 2) {
+      if (this.placement?.round === 2) {
         for (const h of geometryFor(this.map.tiles).vertices[v].hexes) {
           const r = TERRAIN_RESOURCE[this.map.tiles[h].terrain];
           if (r && this.bank[r] > 0) {
@@ -481,6 +473,7 @@ export class EverlandsHost implements GameHost {
     }
     this.addLog({ k: 'build', seat, piece: 'settlement', at: v });
     this.ctx.sound('build');
+    if (this.phase === 'placement') this.advancePlacement();
     return true;
   }
 
@@ -488,10 +481,7 @@ export class EverlandsHost implements GameHost {
     const s = this.seats[seat];
     if ((ship ? s.left.ships : s.left.roads) <= 0) return false;
     const piece: Piece = ship ? 'ship' : 'road';
-    if (this.phase === 'placement') {
-      const from = this.placement?.vertex;
-      if (from == null || !canPlaceRoute(this.view(), seat, e, ship, { from })) return false;
-    } else if (this.phase === 'roadBuilding') {
+    if (this.phase === 'roadBuilding') {
       if (this.freeRoutes <= 0 || !canPlaceRoute(this.view(), seat, e, ship)) return false;
     } else if (this.phase !== 'main' || !canPlaceRoute(this.view(), seat, e, ship) || !this.pay(seat, piece)) {
       return false;
@@ -501,17 +491,13 @@ export class EverlandsHost implements GameHost {
     else s.left.roads--;
     this.addLog({ k: 'build', seat, piece, at: e });
     this.ctx.sound('build');
-    this.revealAround(seat, geometryFor(this.map.tiles).edges[e].v, this.phase !== 'placement');
-    if (this.phase === 'placement') {
-      this.advancePlacement();
-    } else {
-      this.updateLongest();
-      if (this.phase === 'roadBuilding') {
-        this.freeRoutes--;
-        if (this.freeRoutes === 0 || !this.anyFreeRoute(seat)) {
-          this.freeRoutes = 0;
-          this.phase = 'main';
-        }
+    this.revealAround(seat, geometryFor(this.map.tiles).edges[e].v);
+    this.updateLongest();
+    if (this.phase === 'roadBuilding') {
+      this.freeRoutes--;
+      if (this.freeRoutes === 0 || !this.anyFreeRoute(seat)) {
+        this.freeRoutes = 0;
+        this.phase = 'main';
       }
     }
     return true;
@@ -534,7 +520,7 @@ export class EverlandsHost implements GameHost {
         return;
       }
       this.current = this.placementOrder[this.placementStep];
-      this.placement = { round: this.placementStep < this.seats.length ? 1 : 2, vertex: null, auto: this.placement?.auto };
+      this.placement = { round: this.placementStep < this.seats.length ? 1 : 2, auto: this.placement?.auto };
       if (!this.seats[this.current].gone) return;
     }
   }
@@ -544,20 +530,22 @@ export class EverlandsHost implements GameHost {
     this.autoTimer = setTimeout(() => this.autoStep(), ms);
   }
 
-  /** One piece of the automatic starting draft; reschedules itself until placement is over. */
+  /**
+   * The draft looks at the real map, even under fog, so every start is fair and touches land.
+   * Under fog any land counts as the home island, as it does for players.
+   */
+  private draftView(): BoardView {
+    if (!this.fog) return this.view();
+    const tiles = this.map.tiles.map((t): Tile => ({ ...t, island: t.terrain === 'sea' ? -1 : 0 }));
+    return { tiles, harbors: this.map.harbors, robber: this.robber, pirate: this.pirate, buildings: this.buildings, routes: this.routes };
+  }
+
+  /** One village of the automatic starting draft; reschedules itself until placement is over. */
   private autoStep(): void {
     if (this.phase !== 'placement' || !this.placement?.auto) return;
-    const seat = this.current;
-    const from = this.placement.vertex;
-    if (from === null) {
-      const v = autoSettlement(this.view(), seat, this.random);
-      if (v === undefined) this.advancePlacement();
-      else this.placeSettlement(seat, v);
-    } else {
-      const route = autoRoute(this.view(), seat, from, this.random);
-      if (route === undefined) this.advancePlacement();
-      else this.placeRoute(seat, route.e, route.ship);
-    }
+    const v = autoSettlement(this.draftView(), this.current, this.random);
+    if (v === undefined) this.advancePlacement();
+    else this.placeSettlement(this.current, v);
     this.ctx.update();
     if (this.phase === 'placement') this.scheduleAuto(AUTO_STEP_MS);
   }

@@ -113,7 +113,7 @@ function labelIslands(tiles: Tile[], neighbours: number[][], homeSeed: number): 
   });
 }
 
-/** Harbors spread evenly around the home island's coast, with shuffled types. */
+/** Harbors spread evenly around the home island's coast (every coast in a random world), with shuffled types. */
 function placeHarbors(tiles: Tile[], types: (Resource | 'any')[], random: () => number): Harbor[] {
   const geo = buildGeometry(tiles);
   const coast = geo.edges.flatMap((edge, e) => {
@@ -136,11 +136,31 @@ function placeHarbors(tiles: Tile[], types: (Resource | 'any')[], random: () => 
     .map((x) => x.e);
   const offset = Math.floor(random() * sorted.length);
   const kinds = shuffle(types, random);
-  return kinds.map((type, i) => ({ edge: sorted[(offset + Math.round((i * sorted.length) / kinds.length)) % sorted.length], type }));
+  const used = new Set<number>();
+  const out: Harbor[] = [];
+  for (const [i, type] of kinds.entries()) {
+    const start = offset + Math.round((i * sorted.length) / kinds.length);
+    // Step along the coast until the harbor shares no corner with another one.
+    for (let k = 0; k < sorted.length; k++) {
+      const edge = sorted[(start + k) % sorted.length];
+      const v = geo.edges[edge].v;
+      if (v.some((x) => used.has(x))) continue;
+      v.forEach((x) => used.add(x));
+      out.push({ edge, type });
+      break;
+    }
+  }
+  return out;
 }
 
-export function generateMap(players: number, random: () => number = Math.random): GeneratedMap {
+export interface MapOptions {
+  /** Random world: the same tiles scattered as random islands, all counting as home (no island bonus). */
+  scattered?: boolean;
+}
+
+export function generateMap(players: number, random: () => number = Math.random, opts: MapOptions = {}): GeneratedMap {
   const spec = SPECS[players > 4 ? 'large' : 'small'];
+  if (opts.scattered) return scatteredMap(spec, random);
   const cells = parseLayout(spec.layout);
   const homeTerrain = shuffle(expand(spec.home), random);
   const islandTerrain = shuffle(expand(spec.islands), random);
@@ -161,5 +181,88 @@ export function generateMap(players: number, random: () => number = Math.random)
     harbors: placeHarbors(tiles, spec.harbors, random),
     robber: homeIdx.find((i) => tiles[i].terrain === 'desert') ?? homeIdx[0],
     pirate: cells.findIndex((c) => c.kind === 'P'),
+  };
+}
+
+const MIN_ISLAND = 2;
+const MAX_ISLAND = 8;
+
+/**
+ * Picks which cells of the frame become land: islands of 2?8 tiles grown from seeds that
+ * prefer open water, keeping the outer ring as sea. Returns null if it got stuck.
+ */
+function scatterLand(neighbours: number[][], inner: number[], count: number, random: () => number): Set<number> | null {
+  const land = new Set<number>();
+  const isInner = new Set(inner);
+  const pick = <T>(xs: T[]) => xs[Math.floor(random() * xs.length)];
+  const free = (c: number) => isInner.has(c) && !land.has(c);
+  while (land.size < count) {
+    const left = count - land.size;
+    if (left < MIN_ISLAND) {
+      // One tile short: grow an island that already exists.
+      const edge = [...land].flatMap((c) => neighbours[c].filter(free));
+      if (!edge.length) return null;
+      land.add(pick(edge));
+      continue;
+    }
+    let size = Math.min(left, MIN_ISLAND + Math.floor(random() * (MAX_ISLAND - MIN_ISLAND + 1)));
+    if (left - size === 1) size = size > MIN_ISLAND ? size - 1 : size + 1;
+    const open = inner.filter((c) => free(c) && neighbours[c].every((n) => !land.has(n)));
+    const seed = pick(open.length ? open : inner.filter(free));
+    if (seed === undefined) return null;
+    const blob = [seed];
+    land.add(seed);
+    while (blob.length < size) {
+      const grow = blob.flatMap((c) => neighbours[c].filter(free));
+      // Prefer cells that don't touch another island, so islands stay apart.
+      const apart = grow.filter((c) => neighbours[c].every((n) => !land.has(n) || blob.includes(n)));
+      const next = pick(apart.length ? apart : grow);
+      if (next === undefined) break;
+      blob.push(next);
+      land.add(next);
+    }
+  }
+  // Every island must have at least two tiles.
+  const seen = new Set<number>();
+  for (const start of land) {
+    if (seen.has(start)) continue;
+    const stack = [start];
+    let size = 0;
+    seen.add(start);
+    while (stack.length) {
+      size++;
+      for (const n of neighbours[stack.pop()!]) {
+        if (land.has(n) && !seen.has(n)) {
+          seen.add(n);
+          stack.push(n);
+        }
+      }
+    }
+    if (size < MIN_ISLAND) return null;
+  }
+  return land;
+}
+
+function scatteredMap(spec: MapSpec, random: () => number): GeneratedMap {
+  const cells = parseLayout(spec.layout);
+  const blank: Tile[] = cells.map(({ coord }) => ({ ...coord, terrain: 'sea', number: null, island: -1 }));
+  const geo = buildGeometry(blank);
+  const inner = cells.flatMap((_, i) => (geo.hexNeighbours[i].length === 6 ? [i] : []));
+  const terrain = shuffle([...expand(spec.home), ...expand(spec.islands)], random);
+  let land: Set<number> | null = null;
+  for (let attempt = 0; attempt < 200 && !land; attempt++) land = scatterLand(geo.hexNeighbours, inner, terrain.length, random);
+  if (!land) throw new Error('could not scatter a random world');
+  const tiles = blank.map((t, i): Tile => (land.has(i) ? { ...t, terrain: terrain.pop()!, island: 0 } : t));
+  const landIdx = [...land];
+  placeNumbers(tiles, landIdx, [...spec.homeNumbers, ...spec.islandNumbers], geo.hexNeighbours, random);
+  const deserts = landIdx.filter((i) => tiles[i].terrain === 'desert');
+  const openSea = inner.filter((i) => !land.has(i));
+  const farSea = openSea.filter((i) => geo.hexNeighbours[i].every((n) => !land.has(n)));
+  const pool = farSea.length ? farSea : openSea;
+  return {
+    tiles,
+    harbors: placeHarbors(tiles, spec.harbors, random),
+    robber: deserts[Math.floor(random() * deserts.length)] ?? landIdx[0],
+    pirate: pool[Math.floor(random() * pool.length)],
   };
 }

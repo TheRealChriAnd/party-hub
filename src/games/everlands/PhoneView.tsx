@@ -418,7 +418,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const names = seatNames(state, lobby);
   const seat = priv.seat;
   const myTurn = state.current === seat;
-  const stamp = `${state.phase}|${state.current}|${state.turn}|${state.placement?.vertex ?? ''}|${state.freeRoutes}|${state.log.length}`;
+  const stamp = `${state.phase}|${state.current}|${state.turn}|${state.placement?.round ?? ''}|${state.freeRoutes}|${state.log.length}`;
   const [rawUi, setRawUi] = useState<Ui>({ stamp, mode: null, selected: null, shipFrom: null, tab: 'build' });
   // Any change on the board resets an in-progress selection (but keeps the open tab).
   const ui: Ui = rawUi.stamp === stamp ? rawUi : { ...rawUi, stamp, mode: null, selected: null, shipFrom: null };
@@ -445,14 +445,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
     hint = t.autoPlacing;
   } else if (myTurn) {
     if (state.phase === 'placement') {
-      const from = state.placement?.vertex;
-      if (from == null) {
-        target = { kind: 'vertex', ids: validSettlements(view, seat, true) };
-        hint = t.tapVillage;
-      } else {
-        target = { kind: 'edge', ids: [...new Set([...validRoutes(view, seat, false, from), ...validRoutes(view, seat, true, from)])] };
-        hint = t.tapRoute;
-      }
+      target = { kind: 'vertex', ids: validSettlements(view, seat, true) };
+      hint = t.tapVillage;
     } else if (state.phase === 'robber') {
       target = { kind: 'hex', ids: state.tiles.flatMap((_, h) => (canMoveRobberTo(view, h) ? [h] : [])) };
       hint = t.tapHex;
@@ -480,10 +474,10 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
 
   const sel = ui.selected;
   // A coastal edge can take either a road or a ship.
-  const edgeChoices = (e: number, from?: number): ('road' | 'ship')[] => {
+  const edgeChoices = (e: number): ('road' | 'ship')[] => {
     const opts: ('road' | 'ship')[] = [];
-    if (left.roads > 0 && canPlaceRoute(view, seat, e, false, { from })) opts.push('road');
-    if (left.ships > 0 && canPlaceRoute(view, seat, e, true, { from })) opts.push('ship');
+    if (left.roads > 0 && canPlaceRoute(view, seat, e, false)) opts.push('road');
+    if (left.ships > 0 && canPlaceRoute(view, seat, e, true)) opts.push('ship');
     return opts;
   };
 
@@ -491,8 +485,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   if (myTurn && sel && target) {
     const buttons: { label: string; action: ElAction }[] = [];
     if (state.phase === 'placement') {
-      if (sel.kind === 'vertex') buttons.push({ label: t.place(t.pieces.settlement), action: { type: 'PLACE_SETTLEMENT', v: sel.id } });
-      else for (const k of edgeChoices(sel.id, state.placement?.vertex ?? undefined)) buttons.push({ label: t.place(t.pieces[k]), action: { type: 'PLACE_ROUTE', e: sel.id, ship: k === 'ship' } });
+      buttons.push({ label: t.place(t.pieces.settlement), action: { type: 'PLACE_SETTLEMENT', v: sel.id } });
     } else if (state.phase === 'robber') {
       buttons.push({ label: t.confirm, action: { type: 'MOVE_ROBBER', hex: sel.id } });
     } else if (state.phase === 'roadBuilding') {

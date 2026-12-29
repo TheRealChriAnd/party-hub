@@ -68,7 +68,7 @@ export interface Settings {
 
 export type Phase =
   | 'setup' // VIP picks options
-  | 'placement' // two rounds of free village + road/ship
+  | 'placement' // two rounds of free villages (no roads)
   | 'roll'
   | 'discard' // a 7: everyone with more than 7 cards discards half
   | 'robber' // current player moves the bandit (land) or the pirate (sea)
@@ -117,8 +117,6 @@ export type LogEntry = { seq: number } & (
   | { k: 'island'; seat: number }
   /** Fog lifted from these tiles; got is the discovery reward. */
   | { k: 'discover'; seat: number; hexes: number[]; got: Partial<Hand> }
-  /** A blind starting village landed in open sea and was taken back. */
-  | { k: 'splash'; seat: number; at: number }
   | { k: 'longest'; seat: number | null }
   | { k: 'army'; seat: number }
   | { k: 'shortage'; resource: Card }
@@ -138,8 +136,8 @@ export interface ElPublicState {
   current: number;
   turn: number;
   dice: { values: [number, number]; seq: number } | null;
-  /** During placement: the village just placed (waiting for its road/ship), else null. */
-  placement: { round: 1 | 2; vertex: number | null; /** Placed by the host (feature autoPlace). */ auto?: boolean } | null;
+  /** During placement: which village round, else null. */
+  placement: { round: 1 | 2; /** Placed by the host (feature autoPlace, or fog). */ auto?: boolean } | null;
   /** Discard or gold picks still owed, per seat. */
   pending: Record<number, number>;
   victims: number[];
@@ -271,7 +269,7 @@ function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, sh
 export function canPlaceSettlement(view: BoardView, seat: number, v: number, initial: boolean): boolean {
   const geo = geometryFor(view.tiles);
   const vertex = geo.vertices[v];
-  // Fog may hide land, so a corner touching fog counts (a blind start that hits only sea is taken back).
+  // Fog may hide land, so a corner touching fog counts.
   if (!vertex || view.buildings[v] || vertex.hexes.every((h) => isSea(view.tiles[h]))) return false;
   if (vertex.neighbours.some((n) => view.buildings[n])) return false;
   if (initial) return vertex.hexes.some((h) => view.tiles[h].island === 0);
@@ -285,17 +283,15 @@ export function canBuildCity(view: BoardView, seat: number, v: number): boolean 
 
 /**
  * Roads need land on at least one side; ships need sea on at least one side and can't sail
- * past the pirate. `from` (initial placement) pins the route to the village just placed.
- * `ignore` treats one route as absent (used when moving a ship).
+ * past the pirate. `ignore` treats one route as absent (used when moving a ship).
  */
-export function canPlaceRoute(view: BoardView, seat: number, e: number, ship: boolean, opts: { from?: number; ignore?: number } = {}): boolean {
+export function canPlaceRoute(view: BoardView, seat: number, e: number, ship: boolean, opts: { ignore?: number } = {}): boolean {
   const geo = geometryFor(view.tiles);
   const edge = geo.edges[e];
   if (!edge || (view.routes[e] && e !== opts.ignore)) return false;
   if (ship) {
     if (edge.hexes.length < 2 || !seaAt(view, edge.hexes) || edge.hexes.includes(view.pirate)) return false;
   } else if (!landAt(view, edge.hexes)) return false;
-  if (opts.from !== undefined) return edge.v.includes(opts.from);
   return edge.v.some((v) => continuesAt(view, geo, seat, v, ship, opts.ignore ?? -1));
 }
 
@@ -390,15 +386,15 @@ export function validSettlements(view: BoardView, seat: number, initial: boolean
   return geometryFor(view.tiles).vertices.flatMap((_, v) => (canPlaceSettlement(view, seat, v, initial) ? [v] : []));
 }
 
-export function validRoutes(view: BoardView, seat: number, ship: boolean, from?: number): number[] {
-  return geometryFor(view.tiles).edges.flatMap((_, e) => (canPlaceRoute(view, seat, e, ship, { from }) ? [e] : []));
+export function validRoutes(view: BoardView, seat: number, ship: boolean): number[] {
+  return geometryFor(view.tiles).edges.flatMap((_, e) => (canPlaceRoute(view, seat, e, ship) ? [e] : []));
 }
 
 export function rollProbability(n: number | null): number {
   return n == null ? 0 : 6 - Math.abs(7 - n);
 }
 
-// ---------- automatic starting placement (feature "autoPlace") ----------
+// ---------- automatic starting placement (feature "autoPlace", and always with fog) ----------
 
 /** How good a corner is to settle on: expected production plus a bonus for resources the seat lacks. */
 export function spotValue(view: BoardView, v: number, have: ReadonlySet<Resource> = new Set()): number {
@@ -440,19 +436,4 @@ export function autoSettlement(view: BoardView, seat: number, random: () => numb
     }
   }
   return pickBest(validSettlements(view, seat, true), (v) => spotValue(view, v, have) + random() * 1.5);
-}
-
-/** A road (or a ship if no road fits) from the village at `from`, pointing toward the best spot for a later village. */
-export function autoRoute(view: BoardView, seat: number, from: number, random: () => number): { e: number; ship: boolean } | undefined {
-  const geo = geometryFor(view.tiles);
-  const roads = validRoutes(view, seat, false, from);
-  const ship = roads.length === 0;
-  const edges = ship ? validRoutes(view, seat, true, from) : roads;
-  const ahead = (e: number) => {
-    const far = geo.edges[e].v.find((x) => x !== from) ?? from;
-    const next = geo.vertices[far].neighbours.filter((n) => n !== from && canPlaceSettlement(view, seat, n, true));
-    return Math.max(0, ...next.map((n) => spotValue(view, n))) + random() * 0.5;
-  };
-  const e = pickBest(edges, ahead);
-  return e === undefined ? undefined : { e, ship };
 }

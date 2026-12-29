@@ -158,6 +158,8 @@ src/games/<game-id>/  One folder per game (plugin)
 - Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
   sea, and the last ship of an open route can be moved), villages, cities, development cards,
   bandit and pirate, longest route (roads + ships), largest army, and gold fields (pick any resource).
+- The start is villages only: each player places 2 villages in snake order (no starting roads), and
+  the second village pays out its neighbouring resources.
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
   30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
@@ -169,17 +171,20 @@ src/games/<game-id>/  One folder per game (plugin)
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
   added in its own commit and can be switched on/off by the VIP before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
-  - **Auto-placed start:** the starting villages and roads are placed automatically in the usual
-    snake order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
-    randomness. The TV shows each piece landing, then the first player rolls.
-  - **Fog of war:** the whole map starts hidden. Starting villages are placed blind; a village
-    surrounded only by sea is refunded and you pick again. Building villages, roads or ships (or
+  - **Auto-placed start:** the starting villages are placed automatically in the usual snake
+    order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
+    randomness. The TV shows each village landing, then the first player rolls.
+  - **Fog of war:** the whole map starts hidden. The game knows the map, so it drafts everyone's
+    starting villages fairly (as with Auto-placed start), always next to land. Building villages, roads or ships (or
     moving a ship) reveals the tiles around them, and each newly revealed resource tile gives
     1 card. The island bonus is off.
   - **Fishing:** on a roll of 2, 3, 11 or 12, every sea tile next to a village gives 1 fish (a city
     gives 2); the pirate blocks its tile. Fish can't be built with, but trades 2:1 with the bank for
     any resource and can be offered to other players. Fish counts toward the 7-card discard limit
     and can be stolen.
+  - **Random world:** a completely random map. The same tiles and numbers are scattered as islands
+    of at least 2 tiles each, with harbors spread along all coasts. Every island counts as home:
+    you may start anywhere and there is no island bonus.
 
 ## Security & privacy
 

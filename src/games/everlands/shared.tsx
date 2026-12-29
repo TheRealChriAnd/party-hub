@@ -84,7 +84,6 @@ export function logText(e: LogEntry, t: T, names: string[]): string {
     case 'gold': return t.logGold(n(e.seat));
     case 'island': return t.logIsland(n(e.seat));
     case 'discover': return t.logDiscover(n(e.seat));
-    case 'splash': return t.logSplash(n(e.seat));
     case 'longest': return e.seat === null ? t.logLongestNone : t.logLongest(n(e.seat));
     case 'army': return t.logArmy(n(e.seat));
     case 'shortage': return t.logShortage(t.resources[e.resource].toLowerCase());

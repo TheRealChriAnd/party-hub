@@ -20,11 +20,11 @@ export const FEATURES: Feature[] = [
     text: {
       en: {
         name: 'Auto-placed start',
-        description: 'The starting villages and roads are placed for everyone in a fair draft, so the game starts right away.',
+        description: 'The starting villages are placed for everyone in a fair draft, so the game starts right away.',
       },
       sv: {
         name: 'Automatisk start',
-        description: 'Startbyar och vägar placeras åt alla i en rättvis turordning, så spelet kommer igång direkt.',
+        description: 'Startbyarna placeras åt alla i en rättvis turordning, så spelet kommer igång direkt.',
       },
     },
   },
@@ -34,11 +34,11 @@ export const FEATURES: Feature[] = [
     text: {
       en: {
         name: 'Fog of war',
-        description: 'The whole map starts hidden. Start villages are placed blind (all sea = pick again), building reveals the tiles around it and each new resource tile gives 1 card. No island bonus.',
+        description: "The whole map starts hidden. The game places everyone's start villages fairly (it knows the map), building reveals the tiles around it and each new resource tile gives 1 card. No island bonus.",
       },
       sv: {
         name: 'Dimma',
-        description: 'Hela kartan är dold från start. Startbyar placeras i blindo (bara hav = välj igen), bygg för att avslöja rutorna runt omkring – varje ny resursruta ger 1 kort. Ingen ö-bonus.',
+        description: 'Hela kartan är dold från start. Spelet placerar allas startbyar rättvist (det känner till kartan), bygg för att avslöja rutorna runt omkring – varje ny resursruta ger 1 kort. Ingen ö-bonus.',
       },
     },
   },
@@ -53,6 +53,20 @@ export const FEATURES: Feature[] = [
       sv: {
         name: 'Fiske',
         description: 'Vid slag 2, 3, 11 eller 12 ger varje havsruta intill din by 1 fisk (stad: 2). Byt fisk 2:1 med banken mot valfri resurs, eller med andra spelare. Piraten blockerar sin havsruta.',
+      },
+    },
+  },
+  {
+    id: 'randomWorld',
+    defaultOn: false,
+    text: {
+      en: {
+        name: 'Random world',
+        description: 'A completely random map: the same tiles scattered as islands of 2 or more tiles. You may start anywhere and there is no island bonus.',
+      },
+      sv: {
+        name: 'Slumpad värld',
+        description: 'En helt slumpad karta: samma rutor utspridda som öar med minst 2 rutor. Du får starta var som helst och det finns ingen ö-bonus.',
       },
     },
   },

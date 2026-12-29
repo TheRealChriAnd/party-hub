@@ -42,10 +42,7 @@ function placeAll(g: ReturnType<typeof setup>) {
   begin(g);
   while (g.pub().phase === 'placement') {
     const s = g.pub();
-    const v = validSettlements(g.host.view(), s.current, true)[0];
-    g.act(s.current, { type: 'PLACE_SETTLEMENT', v });
-    const e = validRoutes(g.host.view(), s.current, false, v)[0];
-    g.act(s.current, { type: 'PLACE_ROUTE', e, ship: false });
+    g.act(s.current, { type: 'PLACE_SETTLEMENT', v: validSettlements(g.host.view(), s.current, true)[0] });
   }
 }
 
@@ -87,7 +84,7 @@ describe('map generation', () => {
 });
 
 describe('Everlands host', () => {
-  it('places in snake order and pays out for the second village', () => {
+  it('places villages only, in snake order, and pays out for the second village', () => {
     const g = setup(3);
     begin(g);
     const order: number[] = [];
@@ -95,12 +92,13 @@ describe('Everlands host', () => {
       const s = g.pub();
       order.push(s.current);
       const v = validSettlements(g.host.view(), s.current, true)[0];
-      // Can't place a road before the village.
-      g.act(s.current, { type: 'PLACE_ROUTE', e: 0, ship: false });
-      expect(g.pub().placement?.vertex).toBeNull();
       g.act(s.current, { type: 'PLACE_SETTLEMENT', v });
-      g.act(s.current, { type: 'PLACE_ROUTE', e: validRoutes(g.host.view(), s.current, false, v)[0], ship: false });
+      // No starting roads: a road next to the new village is refused.
+      const edge = geometryFor(g.pub().tiles).vertices[v].edges[0];
+      g.act(s.current, { type: 'PLACE_ROUTE', e: edge, ship: false });
+      expect(g.pub().routes[edge]).toBeUndefined();
     }
+    expect(Object.keys(g.pub().routes)).toHaveLength(0);
     expect(order).toEqual([0, 1, 2, 2, 1, 0]);
     expect(g.pub().phase).toBe('roll');
     expect(g.pub().current).toBe(0);
@@ -205,7 +203,7 @@ describe('Everlands host', () => {
     const coastal = geo.vertices.findIndex((v, i) =>
       v.hexes.length === 3 && v.hexes.some((t) => h.map.tiles[t].island === 0) && v.hexes.some((t) => h.map.tiles[t].terrain === 'sea') && validSettlements(h.view(), 0, true).includes(i));
     h.buildings[coastal] = { seat: 0, city: false };
-    const ships = validRoutes(h.view(), 0, true, coastal);
+    const ships = validRoutes(h.view(), 0, true);
     expect(ships.length).toBeGreaterThan(0);
     h.routes[ships[0]] = { seat: 0, ship: true, builtTurn: 1 };
     h.turn = 1;
@@ -269,7 +267,7 @@ describe('Everlands host', () => {
 });
 
 describe('feature: autoPlace', () => {
-  it('drafts two villages and routes per seat, then starts the first turn', () => {
+  it('drafts two villages per seat, then starts the first turn', () => {
     vi.useFakeTimers();
     try {
       const g = setup(4, 7);
@@ -287,7 +285,6 @@ describe('feature: autoPlace', () => {
       expect(done.placement).toBeNull();
       for (let seat = 0; seat < 4; seat++) {
         expect(Object.values(done.buildings).filter((b) => b.seat === seat)).toHaveLength(2);
-        expect(Object.values(done.routes).filter((r) => r.seat === seat)).toHaveLength(2);
         expect(handTotal(g.priv(seat).hand)).toBeGreaterThan(0);
       }
     } finally {
@@ -297,26 +294,17 @@ describe('feature: autoPlace', () => {
 });
 
 describe('feature: fog', () => {
-  it('hides the map, places blind, and pays for discoveries', () => {
+  it('hides the map, drafts a fair start on land, and pays for discoveries', () => {
+    vi.useFakeTimers();
     const g = setup(3, 11);
     g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'fog', on: true });
     expect(g.pub().tiles.every((t) => t.terrain === 'fog' && t.number === null)).toBe(true);
     expect(g.pub().robber).toBe(-1);
     begin(g);
+    expect(g.pub().placement?.auto).toBe(true);
+    vi.runAllTimers();
+    vi.useRealTimers();
 
-    let k = 0;
-    for (let guard = 0; g.pub().phase === 'placement' && guard < 300; guard++) {
-      const s = g.pub();
-      const from = s.placement?.vertex;
-      if (from == null) {
-        const spots = validSettlements(g.host.view(), s.current, true);
-        g.act(s.current, { type: 'PLACE_SETTLEMENT', v: spots[(k += 7) % spots.length] });
-      } else {
-        const roads = validRoutes(g.host.view(), s.current, false, from);
-        const e = roads[0] ?? validRoutes(g.host.view(), s.current, true, from)[0];
-        g.act(s.current, { type: 'PLACE_ROUTE', e, ship: roads.length === 0 });
-      }
-    }
     const s = g.pub();
     expect(s.phase).toBe('roll');
     const geo = geometryFor(s.tiles);
@@ -326,6 +314,7 @@ describe('feature: fog', () => {
       expect(hexes.some((t) => t.terrain !== 'sea')).toBe(true);
     }
     expect(s.tiles.some((t) => t.terrain === 'fog')).toBe(true);
+    expect(Object.keys(s.buildings)).toHaveLength(6);
     const placementFinds = s.log.filter((e) => e.k === 'discover');
     expect(placementFinds.every((e) => e.k === 'discover' && handTotal(e.got) === 0)).toBe(true);
 
@@ -412,5 +401,40 @@ describe('feature: fish', () => {
     expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
     g.act(0, { type: 'BANK_TRADE', give: 'ore', get: 'fish' as never });
     expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
+  });
+});
+
+const landCount = (tiles: { terrain: string }[]) => tiles.filter((t) => t.terrain !== 'sea').length;
+
+describe('feature: randomWorld', () => {
+  it.each([3, 6])('%i players: the same tiles scattered as islands of 2+ tiles, all home', (players) => {
+    const fixed = generateMap(players, seeded(1));
+    for (let seed = 1; seed <= 20; seed++) {
+      const map = generateMap(players, seeded(seed), { scattered: true });
+      const land = map.tiles.filter((t) => t.terrain !== 'sea');
+      expect(land).toHaveLength(landCount(fixed.tiles));
+      expect(land.every((t) => t.island === 0)).toBe(true);
+      expect(map.tiles[map.robber].terrain).toBe('desert');
+      expect(map.tiles[map.pirate].terrain).toBe('sea');
+
+      const geo = buildGeometry(map.tiles);
+      expect(map.tiles.every((t, i) => t.terrain === 'sea' || geo.hexNeighbours[i].length === 6)).toBe(true);
+      const isLand = (i: number) => map.tiles[i].terrain !== 'sea';
+      expect(map.tiles.every((_, i) => !isLand(i) || geo.hexNeighbours[i].some(isLand))).toBe(true);
+      const hot = (i: number) => map.tiles[i].number === 6 || map.tiles[i].number === 8;
+      expect(map.tiles.some((_, i) => hot(i) && geo.hexNeighbours[i].some(hot))).toBe(false);
+      expect(map.harbors).toHaveLength(fixed.harbors.length);
+      const harborVertices = map.harbors.flatMap((h) => geo.edges[h.edge].v);
+      expect(new Set(harborVertices).size).toBe(harborVertices.length);
+    }
+  });
+
+  it('switching it on deals a new scattered map, with no island bonus', () => {
+    const g = setup(3);
+    g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'randomWorld', on: true });
+    expect(g.pub().tiles.every((t) => t.terrain === 'sea' || t.island === 0)).toBe(true);
+    placeAll(g);
+    expect(g.pub().phase).toBe('roll');
+    expect(g.pub().seats.every((s) => s.islands.length === 0)).toBe(true);
   });
 });
