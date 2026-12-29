@@ -70,6 +70,20 @@ export const FEATURES: Feature[] = [
       },
     },
   },
+  {
+    id: 'metropolis',
+    defaultOn: false,
+    text: {
+      en: {
+        name: 'Metropolis',
+        description: 'Upgrade a city to a metropolis for 1 timber, 1 clay, 2 grain and 3 ore. A metropolis collects 3 cards per roll and is worth 3 points. Max 3 per player.',
+      },
+      sv: {
+        name: 'Metropol',
+        description: 'Uppgradera en stad till en metropol för 1 trä, 1 lera, 2 säd och 3 malm. En metropol ger 3 kort per slag och är värd 3 poäng. Max 3 per spelare.',
+      },
+    },
+  },
 ];
 
 export function defaultFeatures(): Record<string, boolean> {

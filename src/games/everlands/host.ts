@@ -5,7 +5,7 @@ import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
 import {
   CARDS, COSTS, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
-  autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
+  autoSettlement, buildingVp, buildingYield, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
   type Card, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
@@ -192,7 +192,7 @@ export class EverlandsHost implements GameHost {
   publicVp(i: number): number {
     const s = this.seats[i];
     let vp = s.islands.length * 2;
-    for (const b of Object.values(this.buildings)) if (b.seat === i) vp += b.city ? 2 : 1;
+    for (const b of Object.values(this.buildings)) if (b.seat === i) vp += buildingVp(b);
     if (this.longest === i) vp += 2;
     if (this.army === i) vp += 2;
     return vp;
@@ -320,6 +320,18 @@ export class EverlandsHost implements GameHost {
           ok = true;
         }
         break;
+      case 'BUILD_METROPOLIS': {
+        const s = this.seats[seat];
+        if (!this.settings.features.metropolis || !mine || this.phase !== 'main' || !Number.isInteger(a.v)) break;
+        if (!canBuildMetropolis(this.view(), seat, a.v) || s.left.metropolises <= 0 || !this.pay(seat, 'metropolis')) break;
+        this.buildings[a.v] = { seat, city: true, metro: true };
+        s.left.metropolises--;
+        s.left.cities++;
+        this.addLog({ k: 'build', seat, piece: 'metropolis', at: a.v });
+        this.ctx.sound('build');
+        ok = true;
+        break;
+      }
       case 'ROLL':
         if (mine && this.phase === 'roll') ok = this.roll(seat);
         break;
@@ -579,7 +591,7 @@ export class EverlandsHost implements GameHost {
       for (const v of geo.hexCorners[h]) {
         const b = this.buildings[v];
         if (!b || this.seats[b.seat].gone) continue;
-        const amount = b.city ? 2 : 1;
+        const amount = buildingYield(b);
         if (tile.terrain === 'gold') gold[b.seat] = (gold[b.seat] ?? 0) + amount;
         const r = TERRAIN_RESOURCE[tile.terrain];
         if (!r) continue;
@@ -594,7 +606,7 @@ export class EverlandsHost implements GameHost {
         if (tile.terrain !== 'sea' || h === this.pirate) return;
         for (const v of geo.hexCorners[h]) {
           const b = this.buildings[v];
-          if (b && !this.seats[b.seat].gone) fish.set(b.seat, (fish.get(b.seat) ?? 0) + (b.city ? 2 : 1));
+          if (b && !this.seats[b.seat].gone) fish.set(b.seat, (fish.get(b.seat) ?? 0) + buildingYield(b));
         }
       });
       if (fish.size) demand.set('fish', fish);

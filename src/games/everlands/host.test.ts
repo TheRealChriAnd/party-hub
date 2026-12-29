@@ -406,6 +406,53 @@ describe('feature: fish', () => {
 
 const landCount = (tiles: { terrain: string }[]) => tiles.filter((t) => t.terrain !== 'sea').length;
 
+describe('feature: metropolis', () => {
+  /** Seat 0 owns only a city on a corner touching a numbered resource tile; it is seat 0's main phase. */
+  function cityGame(on: boolean) {
+    const g = setup(3);
+    if (on) g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'metropolis', on: true });
+    placeAll(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const hex = h.map.tiles.findIndex((t, x) => t.number && t.terrain !== 'gold' && x !== h.robber);
+    const v = geo.vertices.findIndex((c) => c.hexes.includes(hex));
+    h.buildings = { [v]: { seat: 0, city: true } };
+    h.seats.forEach((s) => (s.hand = hand({})));
+    h.phase = 'main';
+    h.current = 0;
+    return { g, h, v, hex };
+  }
+  const cost = hand({ timber: 1, clay: 1, grain: 2, ore: 3 });
+
+  it('upgrades a city for its cost, worth 3 VP and 3 cards per roll', () => {
+    const { g, h, v, hex } = cityGame(true);
+    h.seats[0].hand = { ...cost };
+    g.act(0, { type: 'BUILD_METROPOLIS', v });
+    expect(h.buildings[v]).toEqual({ seat: 0, city: true, metro: true });
+    expect(h.seats[0].hand).toEqual(hand({}));
+    expect(h.seats[0].left.metropolises).toBe(2);
+    expect(h.publicVp(0)).toBe(3);
+    h.produce(h.map.tiles[hex].number!);
+    expect(handTotal(h.seats[0].hand)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('is refused when the feature is off, unaffordable, or out of pieces', () => {
+    const off = cityGame(false);
+    off.h.seats[0].hand = { ...cost };
+    off.g.act(0, { type: 'BUILD_METROPOLIS', v: off.v });
+    expect(off.h.buildings[off.v].metro).toBeUndefined();
+
+    const { g, h, v } = cityGame(true);
+    h.seats[0].hand = hand({ grain: 2, ore: 3 });
+    g.act(0, { type: 'BUILD_METROPOLIS', v });
+    expect(h.buildings[v].metro).toBeUndefined();
+    h.seats[0].hand = { ...cost };
+    h.seats[0].left.metropolises = 0;
+    g.act(0, { type: 'BUILD_METROPOLIS', v });
+    expect(h.buildings[v].metro).toBeUndefined();
+  });
+});
+
 describe('feature: randomWorld', () => {
   it.each([3, 6])('%i players: the same tiles scattered as islands of 2+ tiles, all home', (players) => {
     const fixed = generateMap(players, seeded(1));

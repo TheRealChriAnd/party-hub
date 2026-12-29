@@ -32,7 +32,14 @@ export interface Harbor {
 export interface Building {
   seat: number;
   city: boolean;
+  /** Third level on top of a city (feature metropolis). */
+  metro?: boolean;
 }
+
+/** Cards a building collects per producing tile. */
+export const buildingYield = (b: Building) => (b.metro ? 3 : b.city ? 2 : 1);
+/** Victory points a building is worth. */
+export const buildingVp = (b: Building) => (b.metro ? 3 : b.city ? 2 : 1);
 
 export interface Route {
   seat: number;
@@ -41,17 +48,18 @@ export interface Route {
 }
 
 export type DevCard = 'knight' | 'roads' | 'plenty' | 'monopoly' | 'vp';
-export type Piece = 'road' | 'ship' | 'settlement' | 'city' | 'dev';
+export type Piece = 'road' | 'ship' | 'settlement' | 'city' | 'metropolis' | 'dev';
 
 export const COSTS: Record<Piece, Partial<Hand>> = {
   road: { timber: 1, clay: 1 },
   ship: { timber: 1, wool: 1 },
   settlement: { timber: 1, clay: 1, wool: 1, grain: 1 },
   city: { grain: 2, ore: 3 },
+  metropolis: { timber: 1, clay: 1, grain: 2, ore: 3 },
   dev: { wool: 1, grain: 1, ore: 1 },
 };
 
-export const PIECE_LIMITS = { roads: 15, ships: 15, settlements: 5, cities: 4 };
+export const PIECE_LIMITS = { roads: 15, ships: 15, settlements: 5, cities: 4, metropolises: 3 };
 
 /** Piece colours per seat. Chosen to stand out against every terrain colour. */
 export const SEAT_COLORS = ['#e5484d', '#3b82f6', '#f4f1ea', '#f28c28', '#22a06b', '#9b6dde'];
@@ -86,7 +94,7 @@ export interface SeatPublic {
   knights: number;
   /** Visible points (hidden victory point cards are only added at game over). */
   vp: number;
-  left: { roads: number; ships: number; settlements: number; cities: number };
+  left: { roads: number; ships: number; settlements: number; cities: number; metropolises: number };
   /** Outer islands this seat has settled (2 points each). */
   islands: number[];
   routeLength: number;
@@ -167,6 +175,7 @@ export type ElAction =
   | { type: 'PLACE_SETTLEMENT'; v: number }
   | { type: 'PLACE_ROUTE'; e: number; ship: boolean }
   | { type: 'BUILD_CITY'; v: number }
+  | { type: 'BUILD_METROPOLIS'; v: number }
   | { type: 'ROLL' }
   | { type: 'DISCARD'; hand: Partial<Hand> }
   | { type: 'MOVE_ROBBER'; hex: number }
@@ -279,6 +288,11 @@ export function canPlaceSettlement(view: BoardView, seat: number, v: number, ini
 export function canBuildCity(view: BoardView, seat: number, v: number): boolean {
   const b = view.buildings[v];
   return !!b && b.seat === seat && !b.city;
+}
+
+export function canBuildMetropolis(view: BoardView, seat: number, v: number): boolean {
+  const b = view.buildings[v];
+  return !!b && b.seat === seat && b.city && !b.metro;
 }
 
 /**

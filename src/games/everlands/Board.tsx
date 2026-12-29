@@ -277,10 +277,29 @@ function City({ color }: { color: string }) {
   );
 }
 
-function House({ x, y, color, city }: { x: number; y: number; color: string; city: boolean }) {
+/** A city with a second, gold-domed tower behind it. */
+function Metropolis({ color }: { color: string }) {
+  return (
+    <g transform="translate(-0.7 0)">
+      <ellipse cx="0.9" cy="0.5" rx="4.4" ry="1.2" fill="rgb(0 0 0 / 0.42)" />
+      <Face d="M4.1 -0.1 L5 -0.55 V-5.6 L4.1 -5.15 Z" color={color} shade={DEEP} />
+      <Face d="M2.4 -0.1 H4.1 V-5.15 H2.4 Z" color={color} />
+      <path d="M2.4 -5.15 Q3.25 -7.6 4.1 -5.15 Z" fill="#e8b93c" stroke={OUTLINE} strokeWidth="0.22" strokeLinejoin="round" />
+      <path d="M3.25 -6.85 V-7.9" stroke={OUTLINE} strokeWidth="0.22" />
+      <circle cx="3.25" cy="-8.05" r="0.3" fill="#e8b93c" stroke={OUTLINE} strokeWidth="0.15" />
+      <rect x="2.9" y="-4.2" width="0.7" height="0.95" rx="0.35" fill={DEEP} />
+      <path d="M2.4 -2.6 H4.1" stroke="#e8b93c" strokeWidth="0.35" />
+      <g transform="translate(-0.4 0)">
+        <City color={color} />
+      </g>
+    </g>
+  );
+}
+
+function House({ x, y, color, city, metro }: { x: number; y: number; color: string; city: boolean; metro?: boolean }) {
   return (
     <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1.3)`}>
-      <g className="el-drop">{city ? <City color={color} /> : <Village color={color} />}</g>
+      <g className="el-drop">{metro ? <Metropolis color={color} /> : city ? <City color={color} /> : <Village color={color} />}</g>
     </g>
   );
 }
@@ -605,7 +624,7 @@ function BoardImpl({
   const houses = Object.entries(state.buildings)
     .map(([key, b]) => ({ v: Number(key), b }))
     .sort((a, b) => vertexPos[a.v][1] - vertexPos[b.v][1])
-    .map(({ v, b }) => <House key={`b${v}-${b.city}`} x={vertexPos[v][0]} y={vertexPos[v][1]} color={color(b.seat)} city={b.city} />);
+    .map(({ v, b }) => <House key={`b${v}-${b.city}-${!!b.metro}`} x={vertexPos[v][0]} y={vertexPos[v][1]} color={color(b.seat)} city={b.city} metro={b.metro} />);
 
   const producing = rolled ? tiles.flatMap((t, h) => (t.number === rolled.sum && h !== state.robber ? [h] : [])) : [];
   const [rx, ry] = centers[state.robber] ?? [0, 0];

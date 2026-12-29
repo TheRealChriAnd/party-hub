@@ -185,6 +185,9 @@ src/games/<game-id>/  One folder per game (plugin)
   - **Random world:** a completely random map. The same tiles and numbers are scattered as islands
     of at least 2 tiles each, with harbors spread along all coasts. Every island counts as home:
     you may start anywhere and there is no island bonus.
+  - **Metropolis:** a third building level. Upgrade one of your cities for 1 timber, 1 clay,
+    2 grain and 3 ore (the city piece returns to your supply). A metropolis collects 3 cards per
+    roll (fish too) and is worth 3 VP. Max 3 per player.
 
 ## Security & privacy
 

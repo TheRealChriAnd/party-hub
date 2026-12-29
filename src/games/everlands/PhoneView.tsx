@@ -9,14 +9,14 @@ import { FEATURES } from './features';
 import { ResourceIcon } from './icons';
 import {
   COSTS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
-  cardKinds, canBuildCity, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
+  cardKinds, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
   type Card, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
 import { PanZoom } from './PanZoom';
 import { Cards, Dice, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
-type Mode = 'road' | 'ship' | 'settlement' | 'city' | 'moveShip';
+type Mode = 'road' | 'ship' | 'settlement' | 'city' | 'metropolis' | 'moveShip';
 type Tab = 'build' | 'trade' | 'cards';
 
 function Section({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
@@ -319,11 +319,12 @@ function CardsPanel({ state, priv, act, onlyKnight = false }: { state: ElPublicS
   );
 }
 
-const BUILD_ITEMS: { piece: Piece; mode?: Mode; left?: keyof ElPublicState['seats'][number]['left'] }[] = [
+const BUILD_ITEMS: { piece: Piece; mode?: Mode; left?: keyof ElPublicState['seats'][number]['left']; feature?: string }[] = [
   { piece: 'road', mode: 'road', left: 'roads' },
   { piece: 'ship', mode: 'ship', left: 'ships' },
   { piece: 'settlement', mode: 'settlement', left: 'settlements' },
   { piece: 'city', mode: 'city', left: 'cities' },
+  { piece: 'metropolis', mode: 'metropolis', left: 'metropolises', feature: 'metropolis' },
   { piece: 'dev' },
 ];
 
@@ -334,7 +335,7 @@ function BuildPanel({ state, priv, spots, onMode, act }: {
   const seat = state.seats[priv.seat];
   return (
     <div className="flex flex-col gap-2">
-      {BUILD_ITEMS.map(({ piece, mode, left }) => {
+      {BUILD_ITEMS.filter((item) => !item.feature || state.settings.features[item.feature]).map(({ piece, mode, left }) => {
         const afford = hasCards(priv.hand, COSTS[piece]);
         const remaining = left ? seat.left[left] : state.devLeft;
         const where = mode ? spots[mode] : 1;
@@ -435,6 +436,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
     ship: left.ships > 0 ? validRoutes(view, seat, true) : [],
     settlement: left.settlements > 0 ? validSettlements(view, seat, false) : [],
     city: left.cities > 0 ? Object.keys(state.buildings).map(Number).filter((v) => canBuildCity(view, seat, v)) : [],
+    metropolis: state.settings.features.metropolis && left.metropolises > 0 ? Object.keys(state.buildings).map(Number).filter((v) => canBuildMetropolis(view, seat, v)) : [],
     moveShip: movableShips(view, seat, state.turn),
   };
 
@@ -496,6 +498,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       buttons.push({ label: t.place(t.pieces.settlement), action: { type: 'PLACE_SETTLEMENT', v: sel.id } });
     } else if (ui.mode === 'city') {
       buttons.push({ label: t.place(t.pieces.city), action: { type: 'BUILD_CITY', v: sel.id } });
+    } else if (ui.mode === 'metropolis') {
+      buttons.push({ label: t.place(t.pieces.metropolis), action: { type: 'BUILD_METROPOLIS', v: sel.id } });
     } else if (ui.mode === 'moveShip' && ui.shipFrom !== null && sel.id !== ui.shipFrom) {
       buttons.push({ label: t.confirm, action: { type: 'MOVE_SHIP', from: ui.shipFrom, to: sel.id } });
     }

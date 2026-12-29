@@ -218,7 +218,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
         const text = `${names[e.seat] ?? ''} ${e.k === 'build' ? t.built[e.piece] : t.movedShip}`;
         const { seq, seat, at } = e;
         later(0, () => {
-          setFx({ seq, kind: piece === 'settlement' || piece === 'city' ? 'vertex' : 'edge', id: at, color });
+          setFx({ seq, kind: piece === 'settlement' || piece === 'city' || piece === 'metropolis' ? 'vertex' : 'edge', id: at, color });
           setToast({ seq, seat, text });
         });
         later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
