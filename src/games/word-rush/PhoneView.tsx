@@ -137,6 +137,7 @@ export default function WordRushPhone({ state, privateState, lobby, me, sendActi
               <div className="text-xl">
                 {giver ? <PlayerChip player={giver} /> : t.someone} {t.describesFor(onActiveTeam ? t.you : teamName)}
               </div>
+              {giver && !giver.connected && <div className="text-orange-200">{t.waitingForGiver(giver.name)}</div>}
               {me.isVip && (
                 <button className="mt-6 rounded-xl bg-white/15 px-4 py-2 text-sm" onClick={() => act({ type: 'NEXT_GIVER' })}>
                   {t.switchDescriber}

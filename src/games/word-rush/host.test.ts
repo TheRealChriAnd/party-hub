@@ -93,20 +93,37 @@ describe('Word Rush host', () => {
     expect(g.pub().words[2].result).toBe('TIMEOUT');
   });
 
-  it('rotates teams and clue-givers, skipping disconnected players', () => {
+  it('rotates teams and clue-givers', () => {
     const g = start(['a', 'b', 'c', 'd', 'e'], [['a', 'b', 'e'], ['c', 'd']]);
     const playTurn = (giver: string) => {
       g.act(giver, { type: 'START_TURN' });
       g.advance(60_000);
       g.act(giver, { type: 'NEXT_TURN' });
     };
-    g.players.find((p) => p.id === 'b')!.connected = false;
-    playTurn('a');
-    expect(g.pub().giverId).toBe('c');
-    playTurn('c');
-    expect(g.pub().giverId).toBe('e'); // b is offline
-    playTurn('e');
-    expect(g.pub().giverId).toBe('d');
+    const order = [g.pub().giverId!];
+    for (let i = 0; i < 5; i++) {
+      playTurn(order[order.length - 1]);
+      order.push(g.pub().giverId!);
+    }
+    expect(order).toEqual(['a', 'c', 'b', 'd', 'e', 'c']);
+  });
+
+  it("doesn't skip a player whose phone briefly dropped, but 'switch describer' does", () => {
+    const g = start(['a', 'b'], [['a', 'b']]);
+    g.act('a', { type: 'START_TURN' });
+    g.advance(60_000);
+    const b = g.players.find((p) => p.id === 'b')!;
+    b.connected = false; // e.g. b's screen locked during the summary
+    g.act('a', { type: 'NEXT_TURN' });
+    expect(g.pub().giverId).toBe('b');
+
+    g.act('a', { type: 'NEXT_GIVER' }); // the VIP gives up waiting for b
+    expect(g.pub().giverId).toBe('a');
+    b.connected = true;
+    g.act('a', { type: 'START_TURN' });
+    g.advance(60_000);
+    g.act('a', { type: 'NEXT_TURN' });
+    expect(g.pub().giverId).toBe('b');
   });
 
   it('ends the turn if the clue-giver leaves, and picks a new giver if they leave before starting', () => {

@@ -99,20 +99,27 @@ export class WordRushHost implements GameHost {
     return !!this.ctx.players().find((p) => p.id === id)?.isVip;
   }
 
-  /** Rotates clue-giver within the current team, skipping disconnected players. */
-  private pickGiver(): void {
+  /**
+   * Hands the turn to the next player in the team. A brief network drop doesn't cost anyone
+   * their turn; only an explicit "switch describer" (`skipOffline`) skips disconnected players.
+   */
+  private pickGiver(skipOffline: boolean): void {
     const team = this.teams[this.currentTeam];
     const n = team.playerIds.length;
-    this.giverId = team.playerIds[0] ?? null;
+    this.giverId = null;
+    if (n === 0) return;
     for (let i = 0; i < n; i++) {
       const idx = (team.nextGiver + i) % n;
-      if (this.isConnected(team.playerIds[idx])) {
+      if (!skipOffline || this.isConnected(team.playerIds[idx])) {
         this.giverId = team.playerIds[idx];
-        team.nextGiver = idx + 1;
+        team.nextGiver = (idx + 1) % n;
         return;
       }
     }
-    team.nextGiver++;
+    // Everyone is offline: take the next in line anyway.
+    const idx = team.nextGiver % n;
+    this.giverId = team.playerIds[idx];
+    team.nextGiver = (idx + 1) % n;
   }
 
   private drawWord(): string {
@@ -172,7 +179,7 @@ export class WordRushHost implements GameHost {
         break;
       case 'NEXT_GIVER':
         if (this.phase !== 'turnIntro' || !(vip || giver)) break;
-        this.pickGiver();
+        this.pickGiver(true);
         changed = true;
         break;
       case 'START_TURN':
@@ -234,7 +241,7 @@ export class WordRushHost implements GameHost {
     for (let i = 0; i < this.teams.length && this.teams[this.currentTeam].playerIds.length === 0; i++) {
       this.currentTeam = (this.currentTeam + 1) % this.teams.length;
     }
-    this.pickGiver();
+    this.pickGiver(false);
   }
 
   private recomputeScore(): void {

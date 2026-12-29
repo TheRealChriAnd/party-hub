@@ -117,7 +117,11 @@ export default function WordRushTV({ state, lobby }: TVGameProps<WrPublicState>)
           <div className="flex flex-wrap items-center justify-center gap-3 text-3xl">
             {t.guessing} {guessers.map((p) => <PlayerChip key={p.id} player={p} size="lg" />)}
           </div>
-          <div className="animate-pulse-soft mt-4 text-3xl text-yellow-200">{t.pressStart(giver?.name ?? t.theDescriber)}</div>
+          {giver && !giver.connected ? (
+            <div className="mt-4 text-center text-3xl text-orange-200">{t.waitingForGiver(giver.name)}</div>
+          ) : (
+            <div className="animate-pulse-soft mt-4 text-3xl text-yellow-200">{t.pressStart(giver?.name ?? t.theDescriber)}</div>
+          )}
         </div>
       )}
 
