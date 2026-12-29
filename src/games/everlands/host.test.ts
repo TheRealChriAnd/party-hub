@@ -81,6 +81,16 @@ describe('map generation', () => {
       expect(new Set(harborVertices).size).toBe(harborVertices.length);
     }
   });
+
+  it.each([[4, 12, 10], [6, 15, 13]])('%i players: a full %i×%i board ringed by sea, in both world types', (players, cols, rows) => {
+    for (const scattered of [false, true]) {
+      const { tiles } = generateMap(players, seeded(3), { scattered });
+      expect(tiles).toHaveLength(cols * rows);
+      const rim = buildGeometry(tiles).hexNeighbours.flatMap((n, i) => (n.length < 6 ? [i] : []));
+      expect(rim.length).toBe(2 * cols + 2 * rows - 4);
+      expect(rim.every((i) => tiles[i].terrain === 'sea')).toBe(true);
+    }
+  });
 });
 
 describe('Everlands host', () => {

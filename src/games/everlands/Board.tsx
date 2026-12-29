@@ -40,10 +40,8 @@ export interface BoardProps {
   crop?: boolean;
   /** Space around the land when cropping: top, right, bottom, left (SVG units). */
   padding?: readonly [number, number, number, number];
-  /** Surround the map with fog so it runs off the edges of the view. */
+  /** Surround the map with open sea so it runs off the edges of the view. */
   fill?: boolean;
-  /** Frame exactly the whole map and fill the view with it (edges may be cut off). */
-  cover?: boolean;
   /** Zoom further in to the highlighted targets so they are easy to tap. */
   focus?: boolean;
   highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[] };
@@ -518,7 +516,7 @@ function BuildBurst({ x, y, color }: { x: number; y: number; color: string }) {
 
 type Pt = [number, number];
 
-function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly [number, number, number, number], fill: boolean, cover: boolean) {
+function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly [number, number, number, number], fill: boolean) {
   const [pt, pr, pb, pl] = padding;
   return useMemo(() => {
     const geo = geometryFor(tiles);
@@ -547,16 +545,16 @@ function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly
 
     let [bx0, by0, bx1, by1] = [Infinity, Infinity, -Infinity, -Infinity];
     tiles.forEach((t, h) => {
-      if (crop && !cover && t.terrain === 'sea') return;
+      if (crop && t.terrain === 'sea') return;
       for (const [x, y] of [...corners(h), ...corners(h, 0)]) {
         bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
       }
     });
-    // Cover: cut inside the jagged rim (half a hex on the sides, the zigzag on top and bottom) so only real tiles show.
-    const [t, r, b, l] = cover ? [-S * 0.5, -S * SQRT3_2, -S * 0.5, -S * SQRT3_2] : crop ? [pt, pr, pb, pl] : [1.5, 1.5, 1.5, 1.5];
+    // Uncropped: the whole board plus a sliver, so the screen edge cuts through the sea beyond it.
+    const [t, r, b, l] = crop ? [pt, pr, pb, pl] : [EDGE_MARGIN, EDGE_MARGIN, EDGE_MARGIN, EDGE_MARGIN];
     const box = { x: bx0 - l, y: by0 - t, w: bx1 - bx0 + l + r, h: by1 - by0 + t + b };
     return { geo, proj, vertexPos, centers, corners, poly, filler, box };
-  }, [tiles, iso, crop, pt, pr, pb, pl, fill, cover]);
+  }, [tiles, iso, crop, pt, pr, pb, pl, fill]);
 }
 
 function seaSide(geo: Geometry, tiles: Tile[], edge: number): number | undefined {
@@ -564,15 +562,16 @@ function seaSide(geo: Geometry, tiles: Tile[], edge: number): number | undefined
 }
 
 const DEFAULT_PADDING = [11, 7, 7, 7] as const;
+const EDGE_MARGIN = 0.4 * S;
 const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
 
 function BoardImpl({
-  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, cover = false, focus = false,
+  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, focus = false,
   highlight, selected, onPick, rolled, fx, lifting, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
-  const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill, cover);
+  const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill);
 
   const viewBox = useMemo(() => {
     if (!focus || !highlight) return fmtBox(box);
@@ -601,18 +600,14 @@ function BoardImpl({
   const terrain = useMemo(() => {
     const sea: ReactNode[] = [];
     const seaDecor: ReactNode[] = [];
-    const seaTile = (q: number, r: number, key: string, seed: number, edge = false) => {
-      const pal = PALETTE.sea;
-      const kind = edge ? 'fog' : 'sea';
+    const seaTile = (q: number, r: number, key: string, seed: number) => {
       sea.push(
-        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-${kind})`} stroke={edge ? PALETTE.fog.light : pal.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
+        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-sea)`} stroke={PALETTE.sea.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
-      seaDecor.push(...decorations({ q, r, terrain: kind, number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
+      seaDecor.push(...decorations({ q, r, terrain: 'sea', number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
     };
-    // With fog, beyond the map is the unexplored edge of the world; otherwise open sea.
-    const fogged = tiles.some((t) => t.terrain === 'fog');
-    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i, fogged));
+    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i));
     tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
 
     const land: ReactNode[] = [];
@@ -716,7 +711,7 @@ function BoardImpl({
   const isSel = (kind: PickKind, id: number) => selected?.kind === kind && selected.id === id;
 
   return (
-    <svg viewBox={viewBox} className={className} preserveAspectRatio={cover ? "xMidYMid slice" : "xMidYMid meet"} role="img">
+    <svg viewBox={viewBox} className={className} preserveAspectRatio="xMidYMid meet" role="img">
       <defs>
         {(Object.keys(PALETTE) as Terrain[]).map((t) => (
           <linearGradient key={t} id={`${uid}-${t}`} x1="0" y1="0" x2="0.4" y2="1">

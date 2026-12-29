@@ -38,6 +38,9 @@ type Pool = Partial<Record<Terrain, number>>;
 
 interface MapSpec {
   layout: string[];
+  /** Board size in hexes. Sized so the whole board fills a 16:9 TV, padded with sea on the right/bottom. */
+  cols: number;
+  rows: number;
   home: Pool;
   homeNumbers: number[];
   islands: Pool;
@@ -48,6 +51,8 @@ interface MapSpec {
 const SPECS: Record<'small' | 'large', MapSpec> = {
   small: {
     layout: LAYOUT_SMALL,
+    cols: 12,
+    rows: 10,
     home: { forest: 4, hills: 3, pasture: 4, fields: 4, mountains: 3, desert: 1 },
     homeNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
     islands: { gold: 2, forest: 2, hills: 2, pasture: 2, fields: 2, mountains: 2, desert: 1 },
@@ -56,6 +61,8 @@ const SPECS: Record<'small' | 'large', MapSpec> = {
   },
   large: {
     layout: LAYOUT_LARGE,
+    cols: 15,
+    rows: 13,
     home: { forest: 6, hills: 5, pasture: 6, fields: 6, mountains: 5, desert: 2 },
     homeNumbers: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
     islands: { gold: 3, forest: 4, hills: 3, pasture: 4, fields: 3, mountains: 3, desert: 2 },
@@ -71,9 +78,12 @@ export interface GeneratedMap {
   pirate: number;
 }
 
-function parseLayout(layout: string[]): { coord: HexCoord; kind: string }[] {
-  return layout.flatMap((line, row) =>
-    line.trim().split(/\s+/).map((kind, col) => ({
+function parseLayout({ layout, cols, rows }: MapSpec): { coord: HexCoord; kind: string }[] {
+  return Array.from({ length: rows }, (_, row) => {
+    const line = (layout[row] ?? '').trim().split(/\s+/).filter(Boolean);
+    return Array.from({ length: cols }, (__, col) => line[col] ?? '~');
+  }).flatMap((line, row) =>
+    line.map((kind, col) => ({
       coord: { q: col - (row - (row & 1)) / 2, r: row },
       kind,
     })),
@@ -161,7 +171,7 @@ export interface MapOptions {
 export function generateMap(players: number, random: () => number = Math.random, opts: MapOptions = {}): GeneratedMap {
   const spec = SPECS[players > 4 ? 'large' : 'small'];
   if (opts.scattered) return scatteredMap(spec, random);
-  const cells = parseLayout(spec.layout);
+  const cells = parseLayout(spec);
   const homeTerrain = shuffle(expand(spec.home), random);
   const islandTerrain = shuffle(expand(spec.islands), random);
   const tiles: Tile[] = cells.map(({ coord, kind }) => ({
@@ -244,7 +254,7 @@ function scatterLand(neighbours: number[][], inner: number[], count: number, ran
 }
 
 function scatteredMap(spec: MapSpec, random: () => number): GeneratedMap {
-  const cells = parseLayout(spec.layout);
+  const cells = parseLayout(spec);
   const blank: Tile[] = cells.map(({ coord }) => ({ ...coord, terrain: 'sea', number: null, island: -1 }));
   const geo = buildGeometry(blank);
   const inner = cells.flatMap((_, i) => (geo.hexNeighbours[i].length === 6 ? [i] : []));
