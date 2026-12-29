@@ -407,7 +407,8 @@ function Payday({ state, seat }: { state: ElPublicState; seat: number }) {
   );
 }
 
-interface Ui {  stamp: string;
+interface Ui {
+  stamp: string;
   mode: Mode | null;
   selected: { kind: PickKind; id: number } | null;
   shipFrom: number | null;
@@ -419,7 +420,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const names = seatNames(state, lobby);
   const seat = priv.seat;
   const myTurn = state.current === seat;
-  const stamp = `${state.phase}|${state.current}|${state.turn}|${state.placement?.round ?? ''}|${state.freeRoutes}|${state.log.length}`;
+  const stamp = `${state.phase}|${state.current}|${state.turn}|${state.placement?.round ?? ''}|${state.freeRoutes}|${state.log.at(-1)?.seq ?? 0}`;
   const [rawUi, setRawUi] = useState<Ui>({ stamp, mode: null, selected: null, shipFrom: null, tab: 'build' });
   // Any change on the board resets an in-progress selection (but keeps the open tab).
   const ui: Ui = rawUi.stamp === stamp ? rawUi : { ...rawUi, stamp, mode: null, selected: null, shipFrom: null };
@@ -507,7 +508,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       confirm = (
         <div className="animate-slide-in flex gap-2">
           {buttons.map((b) => (
-            <button key={b.label} className="btn btn-primary flex-1 py-3.5 text-base" onClick={() => { act(b.action); navigator.vibrate?.(30); }}>
+            <button key={b.label} className="btn btn-primary flex-1 py-3.5 text-base" onClick={() => { act(b.action); setUi({ mode: null, selected: null, shipFrom: null }); navigator.vibrate?.(30); }}>
               <Check className="size-4" /> {b.label}
             </button>
           ))}
@@ -520,12 +521,12 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const pendingMine = state.pending[seat];
   if (state.phase === 'discard') {
     panel = pendingMine
-      ? <Picker key={state.log.length} title={t.discardTitle(pendingMine)} count={pendingMine} limit={priv.hand} kinds={cardKinds(state.settings)} onDone={(h) => act({ type: 'DISCARD', hand: h })} />
+      ? <Picker key={`d${state.dice?.seq}`} title={t.discardTitle(pendingMine)} count={pendingMine} limit={priv.hand} kinds={cardKinds(state.settings)} onDone={(h) => act({ type: 'DISCARD', hand: h })} />
       : <Waiting text={t.promptDiscard} />;
   } else if (state.phase === 'gold') {
     const count = Math.min(pendingMine ?? 0, handTotal(state.bank));
     panel = pendingMine
-      ? <Picker key={state.log.length} title={t.goldTitle(count)} count={count} limit={state.bank} onDone={(h) => act({ type: 'PICK_GOLD', hand: h })} />
+      ? <Picker key={`g${state.dice?.seq}`} title={t.goldTitle(count)} count={count} limit={state.bank} onDone={(h) => act({ type: 'PICK_GOLD', hand: h })} />
       : <Waiting text={t.promptGold} />;
   } else if (state.placement?.auto) {
     panel = null;
