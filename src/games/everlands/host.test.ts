@@ -82,13 +82,16 @@ describe('map generation', () => {
     }
   });
 
-  it.each([[4, 12, 10], [6, 15, 13]])('%i players: a full %i×%i board ringed by sea, in both world types', (players, cols, rows) => {
+  it.each([[4, 12, 10], [6, 15, 13]])('%i players: %i×%i whole tiles plus a screen-cut ring, both outer rings sea, in both world types', (players, cols, rows) => {
     for (const scattered of [false, true]) {
       const { tiles } = generateMap(players, seeded(3), { scattered });
-      expect(tiles).toHaveLength(cols * rows);
-      const rim = buildGeometry(tiles).hexNeighbours.flatMap((n, i) => (n.length < 6 ? [i] : []));
-      expect(rim.length).toBe(2 * cols + 2 * rows - 4);
-      expect(rim.every((i) => tiles[i].terrain === 'sea')).toBe(true);
+      expect(tiles).toHaveLength((cols + 2) * (rows + 2));
+      const { hexNeighbours } = buildGeometry(tiles);
+      const rim = (i: number) => hexNeighbours[i].length < 6;
+      const outer = tiles.flatMap((_, i) => (rim(i) || hexNeighbours[i].some(rim) ? [i] : []));
+      expect(outer.filter(rim).length).toBe(2 * (cols + 2) + 2 * (rows + 2) - 4);
+      expect(outer.length - outer.filter(rim).length).toBe(2 * cols + 2 * rows - 4);
+      expect(outer.every((i) => tiles[i].terrain === 'sea')).toBe(true);
     }
   });
 });

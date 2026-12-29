@@ -38,7 +38,10 @@ type Pool = Partial<Record<Terrain, number>>;
 
 interface MapSpec {
   layout: string[];
-  /** Board size in hexes. Sized so the whole board fills a 16:9 TV, padded with sea on the right/bottom. */
+  /**
+   * Whole hexes shown on a 16:9 TV, padded with sea on the right/bottom. The board is one ring
+   * bigger: those extra tiles are cut by the screen edge but are still playable sea.
+   */
   cols: number;
   rows: number;
   home: Pool;
@@ -79,15 +82,14 @@ export interface GeneratedMap {
 }
 
 function parseLayout({ layout, cols, rows }: MapSpec): { coord: HexCoord; kind: string }[] {
-  return Array.from({ length: rows }, (_, row) => {
+  const cells: { coord: HexCoord; kind: string }[] = [];
+  for (let row = -1; row <= rows; row++) {
     const line = (layout[row] ?? '').trim().split(/\s+/).filter(Boolean);
-    return Array.from({ length: cols }, (__, col) => line[col] ?? '~');
-  }).flatMap((line, row) =>
-    line.map((kind, col) => ({
-      coord: { q: col - (row - (row & 1)) / 2, r: row },
-      kind,
-    })),
-  );
+    for (let col = -1; col <= cols; col++) {
+      cells.push({ coord: { q: col - (row - (row & 1)) / 2, r: row }, kind: line[col] ?? '~' });
+    }
+  }
+  return cells;
 }
 
 const expand = (pool: Pool): Terrain[] => Object.entries(pool).flatMap(([t, n]) => Array<Terrain>(n!).fill(t as Terrain));
@@ -257,7 +259,9 @@ function scatteredMap(spec: MapSpec, random: () => number): GeneratedMap {
   const cells = parseLayout(spec);
   const blank: Tile[] = cells.map(({ coord }) => ({ ...coord, terrain: 'sea', number: null, island: -1 }));
   const geo = buildGeometry(blank);
-  const inner = cells.flatMap((_, i) => (geo.hexNeighbours[i].length === 6 ? [i] : []));
+  // Land stays off the two outer rings (cut by the screen edge, then the first whole ring).
+  const full = (i: number) => geo.hexNeighbours[i].length === 6;
+  const inner = cells.flatMap((_, i) => (full(i) && geo.hexNeighbours[i].every(full) ? [i] : []));
   const terrain = shuffle([...expand(spec.home), ...expand(spec.islands)], random);
   let land: Set<number> | null = null;
   for (let attempt = 0; attempt < 200 && !land; attempt++) land = scatterLand(geo.hexNeighbours, inner, terrain.length, random);

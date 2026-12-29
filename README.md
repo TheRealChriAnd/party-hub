@@ -166,9 +166,10 @@ src/games/<game-id>/  One folder per game (plugin)
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
   30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
-- The TV shows a fullscreen tilted board. The board is sized to fill a 16:9 screen (12×10 hexes
-  for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable; its outer ring is always
-  sea, and only the tiles cut by the screen edge are scenery water. Dice rolls appear as a big overlay, the producing tiles
+- The TV shows a fullscreen tilted board. The whole tiles on a 16:9 screen (12×10 hexes for 3–4
+  players, 15×13 for 5–6) are all playable, and so are the tiles cut by the screen edge. The cut
+  tiles and the first whole ring inside them are always sea (ships and fish still work there); in
+  fog games every tile starts fogged. Dice rolls appear as a big overlay, the producing tiles
   light up, and resource cards fly from the tiles to the players who got them. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
