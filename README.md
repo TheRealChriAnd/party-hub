@@ -1,0 +1,148 @@
+# 🎉 Party Hub – party games on your TV, played with your phones
+
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Party Hub is a free, open-source take on the "TV + phones" party-game format. The TV
+(a Chromecast, or any browser tab) runs the game and everyone plays on their phone.
+It is 100 % static: no server, no database, no paid service. Phones connect straight to
+the TV over WebRTC, using the free public [PeerJS](https://peerjs.com/) server only to
+find each other.
+
+**Languages:** English 🇬🇧 and Swedish 🇸🇪. A room starts in the TV browser's language
+(falling back to English). The VIP (the first player in the room) can switch it in the lobby,
+and the TV, every phone and the word list follow it.
+
+**Games**
+
+| Game | Players | Description |
+| --- | --- | --- |
+| 🗣️ **Word Rush** (*Ordjakten*) | 2–16 | Teams race the clock: describe the secret word to your teammates without saying it. |
+
+## Run locally
+
+Requires Node.js 20.19 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+- **TV:** open `http://localhost:5173/tv/` (click "🔊 Click for sound" to enable sound).
+  Add `?lang=sv` or `?lang=en` to override the browser's language.
+- **Phones:** scan the QR code on the TV (phones must be on the same Wi-Fi). You can also
+  test on one computer by opening `http://localhost:5173/` in a few separate windows.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server, reachable on your LAN |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | Lint ([oxlint](https://oxc.rs)) |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` | Typecheck and build to `dist/` |
+| `npm run check` | Lint, test and build: run this before opening a PR |
+
+## Deploy to GitHub Pages (free)
+
+1. Fork or push this repo to GitHub.
+2. In the repo, go to **Settings → Pages → Source: GitHub Actions**.
+3. Each push to `main` is linted, tested, built and published to
+   `https://<user>.github.io/<repo>/`. The TV page is at `https://<user>.github.io/<repo>/tv/`.
+
+You can play on the TV before you register a Cast app: open the `/tv/` page in Chrome on a
+computer and choose **⋮ → Cast… → Cast tab**.
+
+## Native Chromecast app (optional)
+
+1. In the [Google Cast SDK Developer Console](https://cast.google.com/publish), choose
+   **Add new application → Custom Receiver**.
+2. Set the receiver URL to `https://<user>.github.io/<repo>/tv/?receiver=1`.
+3. Copy the **Application ID**. In the GitHub repo, open **Settings → Secrets and variables →
+   Actions → Variables** and add `CAST_APP_ID` with your ID, then run the deploy again.
+   The App ID is not a secret: it ends up in the public JavaScript anyway.
+4. Until the app is published, register your Chromecast's serial number under **Devices**
+   in the console and restart the Chromecast. This can take about 15 minutes.
+5. Open the site in Chrome on Android or desktop. A **📺 Cast to TV** button appears;
+   when you cast, the room code is filled in automatically on your phone.
+
+To use the Cast button locally, create `.env.local` containing `VITE_CAST_APP_ID=XXXXXXXX`
+(the file is git-ignored). The Chromecast always loads the **deployed** receiver URL.
+
+> On iPhone, browsers can't start a Cast session, but iPhones can always **join** a game
+> with the room code or QR code.
+
+## Architecture
+
+```
+index.html            → src/phone/   Join form, cast button, controller UI
+tv/index.html         → src/tv/      Authoritative host: room, players, game state
+src/core/             Shared protocol, i18n, hub strings, sound (Web Audio), UI helpers
+src/games/registry.ts List of games
+src/games/<game-id>/  One folder per game (plugin)
+```
+
+- **The TV is authoritative.** Phones send intents (`JOIN_ROOM`, `SELECT_GAME`, `START_GAME`,
+  `END_GAME`, `SET_LANG`, `KICK_PLAYER`, `PLAYER_ACTION`, `LEAVE_ROOM`). The TV broadcasts
+  `STATE_SYNC` (public state) and sends `PRIVATE_PAYLOAD` only to the player it belongs to
+  (for example the secret word).
+- **Reconnecting:** each phone creates a random secret and keeps it in `sessionStorage`.
+  After a refresh or a dropped connection, the secret gets the same seat back. Other
+  phones only ever see a public id (`p1`, `p2`, …), so nobody can take over someone else's
+  seat. A heartbeat detects dead connections, and the VIP keeps the role for 20 s while
+  reconnecting.
+- **Leaving / renaming:** *Menu → Leave room / change name* removes the player immediately.
+  The room code is remembered, so they can rejoin under a new name.
+- **Kicking:** the VIP can tap a player in the lobby to remove them from the room.
+- **Screen stays on:** while connected, the phone uses the Screen Wake Lock API (needs HTTPS).
+  Where that isn't available (local HTTP, older iOS), it plays a tiny muted looping video instead.
+- **Chromecast:** `/tv/?receiver=1` (or a Chromecast user agent) starts the CAF receiver
+  without a media player. The casting phone asks for the room code over the
+  `urn:x-cast:se.partyhub.room` channel.
+
+### Translations
+
+- Hub texts are in `src/core/strings.ts`, and each game has its own `strings.ts`.
+  The Swedish dictionary is typed as `typeof en`, so the compiler reports any missing keys.
+- To add a language, add its code to `LANGS` and `LANG_LABELS` in `src/core/i18n.ts`, then
+  add a dictionary to every `strings.ts` and a word list such as `words.de.ts` for games that need one.
+
+### Adding a new game
+
+1. Create `src/games/<my-game>/` with:
+   - `host.ts`: a class that implements `GameHost` (`getPublicState`, `getPrivateState`,
+     `handleAction`, `dispose`). Call `ctx.update()` after every change. **Treat every action as
+     untrusted input**: check who sent it and validate every field.
+   - `TVView.tsx` / `PhoneView.tsx`: default-exported components (`TVGameProps`, `PhoneGameProps`).
+     Use `useT(STRINGS)` for texts.
+   - `strings.ts`: the game's texts, including `title` and `description`, for every language.
+   - `index.ts`: a `GameModule` that uses `lazy()` for the views and
+     `loadHost: (lang) => import('./host')…`.
+2. Add it to `GAMES` in `src/games/registry.ts`. It then appears in the TV menu.
+
+### Word Rush rules
+
+- Teams are flexible, with 2 or more players per team. Clue-givers rotate within each team,
+  and disconnected players are skipped.
+- The VIP sets the number of teams, the time per turn, the target score and the cost of a pass.
+- The word lists are `src/games/word-rush/words.en.ts` and `words.sv.ts`, one word per line.
+- The winner is decided only after every team has had the same number of turns. A tie means another round.
+- After a turn, the clue-giver can tap words to correct mistakes, for example a word guessed
+  right as the buzzer went.
+- The TV shows each word live as soon as it's marked correct or passed, so the audience can
+  follow along. The word currently being described is never sent to the TV or to other phones.
+- If the clue-giver leaves mid-turn, the turn ends. If they leave before starting, the next teammate takes over.
+
+## Security & privacy
+
+See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
+meant for casual play; the VIP can kick unwanted players. Peers in a room can see each
+other's IP addresses (normal for WebRTC). No data is stored on any server.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `npm run check` before opening a PR.
+
+## License
+
+[MIT](LICENSE). Party Hub is an independent hobby project and is not affiliated with any
+commercial party-game publisher.
