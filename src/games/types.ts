@@ -48,6 +48,8 @@ export interface GameModule {
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   minPlayers: number;
   maxPlayers: number;
+  /** Whether the TV should show how to join (room code) for this game state. Hidden when omitted. */
+  showJoinInfo?(state: any): boolean;
   /** Lazily loaded so word lists etc. are only downloaded when the game is played, in the room's language. */
   loadHost(lang: Lang): Promise<(ctx: GameHostContext) => GameHost>;
   TVView: LazyExoticComponent<ComponentType<TVGameProps>>;

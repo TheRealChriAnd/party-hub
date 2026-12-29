@@ -1,7 +1,7 @@
 import { memo, useId, useMemo, type ReactNode } from 'react';
-import { SQRT3_2, type Geometry } from './hex';
-import { ResourceGlyph } from './icons';
-import { geometryFor, rollProbability, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
+import { CORNER_OFFSETS, SQRT3_2, type Geometry } from './hex';
+import { RESOURCE_COLORS, ResourceGlyph } from './icons';
+import { geometryFor, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
 
 /** Hex radius in SVG units. */
 const S = 10;
@@ -35,15 +35,21 @@ export interface BoardProps {
   state: BoardState;
   /** Tilted 3D look for the TV; flat for phones. */
   iso?: boolean;
-  /** Zoom the view to the land (phones). */
+  /** Fit the view to the land (plus padding) instead of the whole map. */
   crop?: boolean;
+  /** Space around the land when cropping: top, right, bottom, left (SVG units). */
+  padding?: readonly [number, number, number, number];
+  /** Surround the map with extra sea so it runs off the edges of the view. */
+  fill?: boolean;
   /** Zoom further in to the highlighted targets so they are easy to tap. */
   focus?: boolean;
   highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[] };
   selected?: { kind: PickKind; id: number } | null;
   onPick?(kind: PickKind, id: number): void;
-  /** Tiles with this number glow (the latest roll). */
+  /** Tiles with this number light up (the latest roll). */
   rolled?: { sum: number; seq: number } | null;
+  /** Burst effect where something was just built. */
+  fx?: { seq: number; kind: 'vertex' | 'edge'; id: number; color: string } | null;
   className?: string;
 }
 
@@ -189,20 +195,17 @@ function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number)
   return out;
 }
 
-function NumberToken({ x, y, n, glow }: { x: number; y: number; n: number; glow: number | null }) {
+function NumberToken({ x, y, n }: { x: number; y: number; n: number }) {
   const hot = n === 6 || n === 8;
-  const pips = rollProbability(n);
   return (
     <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
-      {glow !== null && <circle key={glow} r="3.4" fill="none" stroke="#fbbf24" strokeWidth="0.9" className="el-glow" />}
-      <ellipse cx="0" cy="0.55" rx="3" ry="2.6" fill="rgb(0 0 0 / 0.28)" />
-      <circle r="2.95" fill="#f5ecd7" stroke="#c9b48a" strokeWidth="0.3" />
-      <text y="0.35" textAnchor="middle" fontSize="2.9" fontWeight="700" fill={hot ? '#c0392b' : '#2b2b2b'} style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <ellipse cx="0.25" cy="0.9" rx="3" ry="2.7" fill="rgb(0 0 0 / 0.3)" />
+      <circle cy="0.45" r="2.9" fill="#b59a6a" />
+      <circle r="2.9" fill="#f6eedb" />
+      <circle r="2.35" fill="none" stroke="#e3d5b5" strokeWidth="0.2" />
+      <text y="1.05" textAnchor="middle" fontSize="3" fontWeight="800" fill={hot ? '#c0392b' : '#2b2b2b'} style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
         {n}
       </text>
-      {Array.from({ length: pips }, (_, i) => (
-        <circle key={i} cx={(i - (pips - 1) / 2) * 0.62} cy="1.6" r="0.22" fill={hot ? '#c0392b' : '#2b2b2b'} />
-      ))}
     </g>
   );
 }
@@ -210,39 +213,114 @@ function NumberToken({ x, y, n, glow }: { x: number; y: number; n: number; glow:
 // ---------- pieces ----------
 
 const OUTLINE = '#141417';
+const SHADE = 'rgb(0 0 0 / 0.28)';
+const DEEP = 'rgb(0 0 0 / 0.45)';
+const LIGHT = 'rgb(255 255 255 / 0.28)';
+
+/** Draws the same outline twice: once in the player colour, once as a shade on top. */
+function Face({ d, color, shade }: { d: string; color: string; shade?: string }) {
+  return (
+    <>
+      <path d={d} fill={color} stroke={OUTLINE} strokeWidth="0.3" strokeLinejoin="round" />
+      {shade && <path d={d} fill={shade} />}
+    </>
+  );
+}
+
+function Village({ color }: { color: string }) {
+  return (
+    <>
+      <ellipse cx="0.3" cy="0.4" rx="2.8" ry="0.95" fill="rgb(0 0 0 / 0.38)" />
+      <Face d="M0.5 0.3 L2.1 -0.5 V-2.6 L0.5 -1.9 Z" color={color} shade={DEEP} />
+      <Face d="M-1.9 0.3 H0.5 V-1.9 L-0.7 -3.4 L-1.9 -1.9 Z" color={color} />
+      <Face d="M-0.7 -3.4 L0.9 -4.1 L2.1 -2.6 L0.5 -1.9 Z" color={color} shade={SHADE} />
+      <path d="M-0.7 -3.4 L0.9 -4.1" stroke={LIGHT} strokeWidth="0.3" strokeLinecap="round" />
+      <rect x="-1.05" y="-1" width="0.75" height="1.3" rx="0.1" fill={DEEP} />
+    </>
+  );
+}
+
+function City({ color }: { color: string }) {
+  return (
+    <>
+      <ellipse cx="0.4" cy="0.45" rx="3.7" ry="1.1" fill="rgb(0 0 0 / 0.4)" />
+      {/* hall */}
+      <Face d="M1.2 0.3 L2.9 -0.5 V-2.2 L1.2 -1.5 Z" color={color} shade={DEEP} />
+      <Face d="M-1.2 0.3 H1.2 V-1.5 L0 -2.8 L-1.2 -1.5 Z" color={color} />
+      <Face d="M0 -2.8 L1.7 -3.5 L2.9 -2.2 L1.2 -1.5 Z" color={color} shade={SHADE} />
+      <rect x="-0.35" y="-0.9" width="0.7" height="1.2" rx="0.1" fill={DEEP} />
+      {/* tower */}
+      <Face d="M-1.2 0.3 L-0.2 -0.2 V-4.4 L-1.2 -3.9 Z" color={color} shade={DEEP} />
+      <Face d="M-3.1 0.3 H-1.2 V-3.9 H-3.1 Z" color={color} />
+      <Face d="M-3.1 -3.9 L-2.15 -6.3 L-1.2 -3.9 Z" color={color} shade={SHADE} />
+      <Face d="M-1.2 -3.9 L-2.15 -6.3 L-0.2 -4.4 Z" color={color} shade={DEEP} />
+      <path d="M-2.15 -6.3 V-7.3" stroke={OUTLINE} strokeWidth="0.22" />
+      <path d="M-2.15 -7.3 L-0.95 -6.95 L-2.15 -6.6 Z" fill={color} stroke={OUTLINE} strokeWidth="0.15" strokeLinejoin="round" />
+      <rect x="-2.5" y="-3.1" width="0.7" height="0.95" rx="0.35" fill={DEEP} />
+      <rect x="-2.5" y="-1.4" width="0.7" height="0.95" rx="0.1" fill={DEEP} />
+    </>
+  );
+}
 
 function House({ x, y, color, city }: { x: number; y: number; color: string; city: boolean }) {
   return (
-    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
-      <g className="el-pop">
-        <ellipse cx="0" cy="0.4" rx={city ? 3.2 : 2.2} ry="0.9" fill="rgb(0 0 0 / 0.35)" />
-        {city ? (
-          <>
-            <path d="M-2.9 0.3 V-2.5 H-0.2 V-4.2 L1.15 -5.6 L2.5 -4.2 V0.3 Z" fill={color} stroke={OUTLINE} strokeWidth="0.35" strokeLinejoin="round" />
-            <path d="M0.4 -2.6 H1.9 M-2.9 -2.5 L-1.55 -3.7 L-0.2 -2.5" stroke={OUTLINE} strokeWidth="0.3" fill="none" />
-            <path d="M-0.2 0.3 V-4.2 L1.15 -5.6 L2.5 -4.2 V0.3 Z" fill="rgb(0 0 0 / 0.16)" />
-          </>
-        ) : (
-          <>
-            <path d="M-1.8 0.3 V-1.9 L0 -3.6 L1.8 -1.9 V0.3 Z" fill={color} stroke={OUTLINE} strokeWidth="0.35" strokeLinejoin="round" />
-            <path d="M0 -3.6 L1.8 -1.9 V0.3 H0 Z" fill="rgb(0 0 0 / 0.16)" />
-          </>
-        )}
-      </g>
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1.3)`}>
+      <g className="el-drop">{city ? <City color={color} /> : <Village color={color} />}</g>
     </g>
   );
 }
 
-function Boat({ x, y, color, dark = false }: { x: number; y: number; color: string; dark?: boolean }) {
+/** A wooden plank between two board corners, with a visible thickness. */
+function Road({ a, b, color }: { a: number[]; b: number[]; color: string }) {
+  const [x1, y1] = shrink(a, b);
+  const [x2, y2] = shrink(b, a);
+  const line = (dy: number, stroke: string, width: number) => (
+    <line x1={x1} y1={y1 + dy} x2={x2} y2={y2 + dy} stroke={stroke} strokeWidth={width} pathLength={1} className="el-draw" />
+  );
   return (
-    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
-      <g className="el-pop">
-        <ellipse cx="0" cy="0.3" rx="2.6" ry="0.7" fill="rgb(0 0 0 / 0.3)" />
-        <path d="M-0.1 -0.7 V-4.6 L2 -1.2 Z" fill={dark ? '#e9e5da' : '#f6f2e8'} stroke={OUTLINE} strokeWidth="0.25" strokeLinejoin="round" />
-        <path d="M-0.4 -0.9 V-3.6 L-1.9 -1.2 Z" fill={dark ? '#d8d3c6' : '#ebe5d6'} stroke={OUTLINE} strokeWidth="0.25" strokeLinejoin="round" />
-        <path d="M-2.6 -0.8 H2.6 L1.8 0.4 H-1.8 Z" fill={dark ? '#1c1c22' : color} stroke={OUTLINE} strokeWidth="0.35" strokeLinejoin="round" />
-        {dark && <circle cx="0.9" cy="-2.3" r="0.4" fill="#1c1c22" />}
-      </g>
+    <g>
+      {line(1.1, 'rgb(0 0 0 / 0.35)', 2.8)}
+      {line(0.7, OUTLINE, 2.7)}
+      {line(0, OUTLINE, 2.7)}
+      {line(0.7, color, 2)}
+      {line(0.7, DEEP, 2)}
+      {line(0, color, 2)}
+      {line(-0.45, LIGHT, 0.45)}
+    </g>
+  );
+}
+
+function Ship({ color, pirate = false }: { color: string; pirate?: boolean }) {
+  const sail = pirate ? '#2c2c33' : '#f7f2e6';
+  return (
+    <>
+      <ellipse cx="0" cy="0.55" rx="3.2" ry="0.8" fill="rgb(0 0 0 / 0.3)" />
+      <path d="M-3.4 0.6 Q0 1.4 3.4 0.6" stroke="rgb(255 255 255 / 0.45)" strokeWidth="0.25" fill="none" strokeLinecap="round" />
+      <path d="M0 -1 V-6" stroke="#4a3220" strokeWidth="0.35" strokeLinecap="round" />
+      <path d="M0.25 -5.6 Q2.9 -3.7 0.25 -1.5 Z" fill={sail} stroke={OUTLINE} strokeWidth="0.22" strokeLinejoin="round" />
+      <path d="M-0.25 -4.9 Q-2.3 -3.3 -0.25 -1.6 Z" fill={sail} stroke={OUTLINE} strokeWidth="0.22" strokeLinejoin="round" />
+      <path d="M-0.25 -4.9 Q-2.3 -3.3 -0.25 -1.6 Z" fill="rgb(0 0 0 / 0.12)" />
+      {pirate ? (
+        <g transform="translate(1.05 -3.5)">
+          <circle r="0.55" fill="#f2efe6" />
+          <circle cx="-0.2" cy="-0.05" r="0.13" fill="#2c2c33" />
+          <circle cx="0.2" cy="-0.05" r="0.13" fill="#2c2c33" />
+        </g>
+      ) : (
+        <path d="M0.25 -4 Q1.6 -3.4 1.7 -3" stroke={color} strokeWidth="0.5" fill="none" />
+      )}
+      <path d="M0 -6 L1.5 -5.65 L0 -5.3 Z" fill={pirate ? '#e5484d' : color} stroke={OUTLINE} strokeWidth="0.15" strokeLinejoin="round" />
+      <Face d="M-3.1 -1.1 H3.1 Q2.7 0.6 1.8 0.75 H-1.9 Q-2.8 0.5 -3.1 -1.1 Z" color={pirate ? '#1f1f25' : color} />
+      <path d="M-2.75 -0.2 H2.8 Q2.5 0.6 1.8 0.75 H-1.9 Q-2.5 0.55 -2.75 -0.2 Z" fill={DEEP} />
+      <path d="M-2.9 -0.85 H2.9" stroke={LIGHT} strokeWidth="0.25" />
+    </>
+  );
+}
+
+function Boat({ x, y, color }: { x: number; y: number; color: string }) {
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1.15)`}>
+      <g className="el-drop"><Ship color={color} /></g>
     </g>
   );
 }
@@ -250,154 +328,222 @@ function Boat({ x, y, color, dark = false }: { x: number; y: number; color: stri
 function Bandit({ x, y }: { x: number; y: number }) {
   return (
     <g style={{ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`, transition: 'transform 0.7s cubic-bezier(0.16, 1, 0.3, 1)' }}>
-      <ellipse cx="0" cy="0.4" rx="2" ry="0.8" fill="rgb(0 0 0 / 0.4)" />
-      <path d="M-1.6 0.4 Q-1.6 -2.2 -0.7 -3 H0.7 Q1.6 -2.2 1.6 0.4 Z" fill="#2a2a31" stroke="#0c0c0e" strokeWidth="0.3" />
-      <circle cx="0" cy="-3.9" r="1.15" fill="#2a2a31" stroke="#0c0c0e" strokeWidth="0.3" />
-      <path d="M-0.5 -2.6 Q0.4 -1.4 0.3 0" stroke="rgb(255 255 255 / 0.12)" strokeWidth="0.35" fill="none" />
+      <ellipse cx="0" cy="0.4" rx="2.4" ry="0.85" fill="rgb(0 0 0 / 0.45)" />
+      <path d="M-2.1 0.5 C-2.1 -1.6 -1.6 -3.4 -1.05 -4.4 C-1.2 -6.4 1.2 -6.4 1.05 -4.4 C1.6 -3.4 2.1 -1.6 2.1 0.5 Q0 1.1 -2.1 0.5 Z" fill="#3a3346" stroke="#0e0c12" strokeWidth="0.3" strokeLinejoin="round" />
+      <path d="M0.2 -5.9 C1.2 -5.5 1.1 -4.4 1.05 -4.4 C1.6 -3.4 2.1 -1.6 2.1 0.5 Q1 0.85 0.3 0.85 C0.9 -1.2 0.9 -3.6 0.2 -5.9 Z" fill="rgb(0 0 0 / 0.3)" />
+      <path d="M-1.55 -0.2 C-1.5 -1.8 -1.2 -3.2 -0.8 -4" stroke="rgb(255 255 255 / 0.14)" strokeWidth="0.35" fill="none" strokeLinecap="round" />
+      <ellipse cx="0" cy="-4.7" rx="0.78" ry="0.72" fill="#0c0a10" />
+      <circle cx="-0.27" cy="-4.72" r="0.14" fill="#fcd34d" />
+      <circle cx="0.27" cy="-4.72" r="0.14" fill="#fcd34d" />
     </g>
   );
 }
 
 function Pirate({ x, y }: { x: number; y: number }) {
   return (
-    <g style={{ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(1.25)`, transition: 'transform 0.7s cubic-bezier(0.16, 1, 0.3, 1)' }}>
-      <Boat x={0} y={0} color="#1c1c22" dark />
+    <g style={{ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(1.2)`, transition: 'transform 0.7s cubic-bezier(0.16, 1, 0.3, 1)' }}>
+      <Ship color="#1f1f25" pirate />
     </g>
   );
 }
 
-function HarborBadge({ x, y, type }: { x: number; y: number; type: Harbor['type'] }) {
+/** A wooden pier from the coast out to a round sign showing the trade rate. */
+function HarborPier({ from, to, type }: { from: [number, number]; to: [number, number]; type: Harbor['type'] }) {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / len, dy / len];
+  const [nx, ny] = [-uy * 1.05, ux * 1.05];
+  const deck = len * 0.62;
+  const end: [number, number] = [from[0] + ux * deck, from[1] + uy * deck];
+  const corner = (p: [number, number], s: number) => `${(p[0] + nx * s).toFixed(2)},${(p[1] + ny * s).toFixed(2)}`;
+  const planks = Array.from({ length: Math.max(2, Math.floor(deck / 0.9)) }, (_, i) => {
+    const t = (i + 1) * (deck / (Math.floor(deck / 0.9) + 1));
+    const [px, py] = [from[0] + ux * t, from[1] + uy * t];
+    return <line key={i} x1={px + nx} y1={py + ny} x2={px - nx} y2={py - ny} stroke="#6b4a2b" strokeWidth="0.14" />;
+  });
+  const ring = type === 'any' ? '#e8dcc0' : RESOURCE_COLORS[type];
   return (
-    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
-      <circle r="2.7" fill="#f5ecd7" stroke="#8a6a3a" strokeWidth="0.35" />
-      {type === 'any' ? (
-        <text y="0.75" textAnchor="middle" fontSize="2" fontWeight="700" fill="#3b2f1e" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>3:1</text>
-      ) : (
-        <>
-          <g transform="translate(-1.75 -2.3) scale(0.145)"><ResourceGlyph resource={type} /></g>
-          <text y="2" textAnchor="middle" fontSize="1.25" fontWeight="700" fill="#3b2f1e" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>2:1</text>
-        </>
-      )}
+    <g>
+      <polygon points={`${corner(from, 1)} ${corner(end, 1)} ${corner(end, -1)} ${corner(from, -1)}`} transform="translate(0 0.7)" fill="rgb(0 0 0 / 0.3)" />
+      <polygon points={`${corner(from, 1)} ${corner(end, 1)} ${corner(end, -1)} ${corner(from, -1)}`} fill="#a77b4c" stroke="#4a3220" strokeWidth="0.22" strokeLinejoin="round" />
+      {planks}
+      {[1, -1].map((s) => (
+        <circle key={s} cx={end[0] + nx * s} cy={end[1] + ny * s} r="0.32" fill="#4a3220" />
+      ))}
+      <g transform={`translate(${to[0].toFixed(2)} ${to[1].toFixed(2)})`}>
+        <ellipse cx="0.25" cy="0.95" rx="3.1" ry="2.7" fill="rgb(0 0 0 / 0.3)" />
+        <circle r="3" fill="#fbf7ee" stroke={ring} strokeWidth="0.6" />
+        {type === 'any' ? (
+          <text y="0.95" textAnchor="middle" fontSize="2.5" fontWeight="800" fill="#2b2b2b" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>3:1</text>
+        ) : (
+          <>
+            <g transform="translate(-1.75 -2.4) scale(0.146)"><ResourceGlyph resource={type} /></g>
+            <rect x="-1.65" y="1.25" width="3.3" height="1.55" rx="0.77" fill="#26262c" />
+            <text y="2.45" textAnchor="middle" fontSize="1.25" fontWeight="800" fill="#fff" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>2:1</text>
+          </>
+        )}
+      </g>
+    </g>
+  );
+}
+
+/** One-off burst where something was just built. */
+function BuildBurst({ x, y, color }: { x: number; y: number; color: string }) {
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`} pointerEvents="none">
+      <circle r="9" fill={color} opacity="0" className="el-flash" />
+      <circle r="9" fill="none" stroke={color} strokeWidth="0.9" className="el-ring" />
+      <circle r="9" fill="none" stroke="#fff" strokeWidth="0.5" className="el-ring" style={{ animationDelay: '0.18s' }} />
+      {Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2;
+        return (
+          <line
+            key={i}
+            x1={Math.cos(a) * 3} y1={Math.sin(a) * 3} x2={Math.cos(a) * 5} y2={Math.sin(a) * 5}
+            stroke={i % 2 ? '#fde68a' : color} strokeWidth="0.6" strokeLinecap="round" className="el-spark"
+            style={{ ['--sx' as string]: `${(Math.cos(a) * 5).toFixed(2)}px`, ['--sy' as string]: `${(Math.sin(a) * 5).toFixed(2)}px` }}
+          />
+        );
+      })}
     </g>
   );
 }
 
 // ---------- board ----------
 
-function useLayout(tiles: Tile[], iso: boolean, crop: boolean) {
+type Pt = [number, number];
+
+function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly [number, number, number, number], fill: boolean) {
+  const [pt, pr, pb, pl] = padding;
   return useMemo(() => {
     const geo = geometryFor(tiles);
-    const pr = projector(iso);
-    const z = (h: number) => (tiles[h].terrain === 'sea' ? pr.sea : pr.land);
+    const proj = projector(iso);
+    const z = (h: number) => (tiles[h].terrain === 'sea' ? proj.sea : proj.land);
     const vz = (v: number) => Math.max(...geo.vertices[v].hexes.map(z));
-    const vertexPos = geo.vertices.map((vx, i) => pr.p(vx.x, vx.y, vz(i)));
-    const centers = tiles.map((t, h) => pr.p(2 * t.q + t.r, 3 * t.r, z(h)));
-    const corners = (h: number, zz = z(h)) => geo.hexCorners[h].map((v) => pr.p(geo.vertices[v].x, geo.vertices[v].y, zz));
+    const vertexPos = geo.vertices.map((vx, i) => proj.p(vx.x, vx.y, vz(i)));
+    const centers = tiles.map((t, h) => proj.p(2 * t.q + t.r, 3 * t.r, z(h)));
+    const poly = (q: number, r: number, zz: number): Pt[] =>
+      CORNER_OFFSETS.map(([dx, dy]) => proj.p(2 * q + r + dx, 3 * r + dy, zz));
+    const corners = (h: number, zz = z(h)) => poly(tiles[h].q, tiles[h].r, zz);
 
-    const bounds = (hexes: number[]) => {
-      let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-      for (const h of hexes) {
-        for (const [x, y] of [...corners(h), ...corners(h, 0)]) {
-          x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    // Extra sea around the map so the board runs off the screen edge instead of ending in a jagged rim.
+    const filler: { q: number; r: number }[] = [];
+    if (fill) {
+      const taken = new Set(tiles.map((t) => `${t.q},${t.r}`));
+      const rs = tiles.map((t) => t.r);
+      const xs = tiles.map((t) => 2 * t.q + t.r);
+      const [r0, r1, x0, x1] = [Math.min(...rs) - 7, Math.max(...rs) + 7, Math.min(...xs) - 16, Math.max(...xs) + 16];
+      for (let r = r0; r <= r1; r++) {
+        for (let q = Math.ceil((x0 - r) / 2); 2 * q + r <= x1; q++) {
+          if (!taken.has(`${q},${r}`)) filler.push({ q, r });
         }
       }
-      return { x0, y0, x1, y1 };
-    };
-    const all = tiles.map((_, h) => h);
-    const b = bounds(crop ? all.filter((h) => tiles[h].terrain !== 'sea') : all);
-    const pad = crop ? 7 : 1.5;
-    const viewBox = `${(b.x0 - pad).toFixed(1)} ${(b.y0 - pad - 4).toFixed(1)} ${(b.x1 - b.x0 + pad * 2).toFixed(1)} ${(b.y1 - b.y0 + pad * 2 + 4).toFixed(1)}`;
-    return { geo, pr, z, vertexPos, centers, corners, viewBox };
-  }, [tiles, iso, crop]);
+    }
+
+    let [bx0, by0, bx1, by1] = [Infinity, Infinity, -Infinity, -Infinity];
+    tiles.forEach((t, h) => {
+      if (crop && t.terrain === 'sea') return;
+      for (const [x, y] of [...corners(h), ...corners(h, 0)]) {
+        bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
+      }
+    });
+    const [t, r, b, l] = crop ? [pt, pr, pb, pl] : [1.5, 1.5, 1.5, 1.5];
+    const box = { x: bx0 - l, y: by0 - t, w: bx1 - bx0 + l + r, h: by1 - by0 + t + b };
+    return { geo, proj, vertexPos, centers, corners, poly, filler, box };
+  }, [tiles, iso, crop, pt, pr, pb, pl, fill]);
 }
 
 function seaSide(geo: Geometry, tiles: Tile[], edge: number): number | undefined {
   return geo.edges[edge].hexes.find((h) => tiles[h].terrain === 'sea');
 }
 
-function BoardImpl({ state, iso = false, crop = false, focus = false, highlight, selected, onPick, rolled, className = '' }: BoardProps) {
+const DEFAULT_PADDING = [11, 7, 7, 7] as const;
+const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
+
+function BoardImpl({
+  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, focus = false,
+  highlight, selected, onPick, rolled, fx, className = '',
+}: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
-  const { geo, pr, vertexPos, centers, corners, viewBox: fullBox } = useLayout(tiles, iso, crop);
+  const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill);
+
   const viewBox = useMemo(() => {
-    if (!focus || !highlight) return fullBox;
+    if (!focus || !highlight) return fmtBox(box);
     const points = [
       ...(highlight.vertices ?? []).map((v) => vertexPos[v]),
       ...(highlight.edges ?? []).flatMap((e) => geo.edges[e].v.map((v) => vertexPos[v])),
       ...(highlight.hexes ?? []).flatMap((h) => corners(h)),
     ];
-    if (!points.length) return fullBox;
-    const [fx, fy, fw, fh] = fullBox.split(' ').map(Number);
-    const xs = points.map((pt) => pt[0]);
-    const ys = points.map((pt) => pt[1]);
+    if (!points.length) return fmtBox(box);
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
     const pad = 9;
     const min = 46;
     const w = Math.max(min, Math.max(...xs) - Math.min(...xs) + pad * 2);
     const h = Math.max(min, Math.max(...ys) - Math.min(...ys) + pad * 2);
     // Not worth zooming when the targets already cover most of the board.
-    if (w * h > fw * fh * 0.6) return fullBox;
+    if (w * h > box.w * box.h * 0.6) return fmtBox(box);
     const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
     const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-    const x = Math.min(Math.max(cx - w / 2, fx), fx + fw - w);
-    const y = Math.min(Math.max(cy - h / 2, fy), fy + fh - h);
-    return `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
-  }, [focus, highlight, fullBox, vertexPos, geo, corners]);
+    const x = Math.min(Math.max(cx - w / 2, box.x), box.x + box.w - w);
+    const y = Math.min(Math.max(cy - h / 2, box.y), box.y + box.h - h);
+    return fmtBox({ x, y, w, h });
+  }, [focus, highlight, box, vertexPos, geo, corners]);
 
   // Static terrain layer only depends on the tiles.
   const terrain = useMemo(() => {
-    const order = tiles.map((_, h) => h).sort((a, b) => tiles[a].r - tiles[b].r || tiles[a].q - tiles[b].q);
-    const surfaces: ReactNode[] = [];
+    const sea: ReactNode[] = [];
+    const seaDecor: ReactNode[] = [];
+    const seaTile = (q: number, r: number, key: string, seed: number) => {
+      const pal = PALETTE.sea;
+      sea.push(
+        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-sea)`} stroke={pal.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
+      );
+      const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
+      seaDecor.push(...decorations({ q, r, terrain: 'sea', number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
+    };
+    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i));
+    tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
+
+    const land: ReactNode[] = [];
     const decor: { y: number; node: ReactNode }[] = [];
+    const order = tiles.map((_, h) => h).filter((h) => tiles[h].terrain !== 'sea').sort((a, b) => tiles[a].r - tiles[b].r || tiles[a].q - tiles[b].q);
     for (const h of order) {
       const t = tiles[h];
       const pal = PALETTE[t.terrain];
       const top = corners(h);
       if (iso) {
-        const base = corners(h, 0);
+        // Land stands on the sea surface, so its sides end at sea level.
+        const base = corners(h, proj.sea);
         const side = [top[1], top[2], top[3], top[4], top[5], base[5], base[4], base[3], base[2], base[1]];
-        surfaces.push(<polygon key={`s${h}`} points={pts(side)} fill={pal.side} />);
+        land.push(<polygon key={`s${h}`} points={pts(side)} fill={pal.side} />);
       }
-      surfaces.push(
-        <polygon
-          key={`t${h}`}
-          points={pts(top)}
-          fill={`url(#${uid}-${t.terrain})`}
-          stroke={t.terrain === 'sea' ? 'rgb(255 255 255 / 0.07)' : 'rgb(0 0 0 / 0.18)'}
-          strokeWidth="0.25"
-          strokeLinejoin="round"
-        />,
+      land.push(
+        <polygon key={`t${h}`} data-hex={h} points={pts(top)} fill={`url(#${uid}-${t.terrain})`} stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />,
       );
-      if (t.terrain !== 'sea') {
-        // Sandy beach where land meets water.
-        geo.hexEdges[h].forEach((e, i) => {
-          const other = geo.edges[e].hexes.find((o) => o !== h);
-          if (other !== undefined && tiles[other].terrain !== 'sea') return;
-          const [a, b] = [top[i], top[(i + 1) % 6]];
-          surfaces.push(<line key={`b${h}-${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#e8d8a6" strokeWidth="0.7" strokeLinecap="round" opacity="0.85" />);
-        });
-        if (t.terrain === 'fields') {
-          const [cx, cy] = centers[h];
-          surfaces.push(
-            <g key={`f${h}`} clipPath={`url(#${uid}-clip${h})`} stroke="#c49a30" strokeWidth="0.55" opacity="0.8">
-              {Array.from({ length: 9 }, (_, i) => (
-                <line key={i} x1={cx - 12 + i * 3} y1={cy - 9} x2={cx - 6 + i * 3} y2={cy + 9} />
-              ))}
-            </g>,
-          );
-        }
-        if (t.terrain === 'gold') {
-          const [cx, cy] = centers[h];
-          surfaces.push(
-            <path
-              key={`r${h}`}
-              clipPath={`url(#${uid}-clip${h})`}
-              d={`M${cx - 10} ${cy + 3 * pr.k} C${cx - 5} ${cy - 3 * pr.k}, ${cx - 2} ${cy + 7 * pr.k}, ${cx + 3} ${cy + 4 * pr.k} S${cx + 8} ${cy - 5 * pr.k}, ${cx + 11} ${cy - 2 * pr.k}`}
-              stroke="#4fa3c9" strokeWidth="1.5" fill="none" strokeLinecap="round"
-            />,
-          );
-        }
+      const [cx, cy] = centers[h];
+      if (t.terrain === 'fields') {
+        land.push(
+          <g key={`f${h}`} clipPath={`url(#${uid}-clip${h})`} stroke="#c49a30" strokeWidth="0.55" opacity="0.8">
+            {Array.from({ length: 9 }, (_, i) => (
+              <line key={i} x1={cx - 12 + i * 3} y1={cy - 9} x2={cx - 6 + i * 3} y2={cy + 9} />
+            ))}
+          </g>,
+        );
       }
-      decor.push(...decorations(t, h, centers[h][0], centers[h][1], pr.k));
+      if (t.terrain === 'gold') {
+        land.push(
+          <path
+            key={`r${h}`}
+            clipPath={`url(#${uid}-clip${h})`}
+            d={`M${cx - 10} ${cy + 3 * proj.k} C${cx - 5} ${cy - 3 * proj.k}, ${cx - 2} ${cy + 7 * proj.k}, ${cx + 3} ${cy + 4 * proj.k} S${cx + 8} ${cy - 5 * proj.k}, ${cx + 11} ${cy - 2 * proj.k}`}
+            stroke="#4fa3c9" strokeWidth="1.5" fill="none" strokeLinecap="round"
+          />,
+        );
+      }
+      decor.push(...decorations(t, h, cx, cy, proj.k));
     }
     decor.sort((a, b) => a.y - b.y);
     const clips = tiles.map((t, h) =>
@@ -405,15 +551,15 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
         <clipPath key={h} id={`${uid}-clip${h}`}><polygon points={pts(corners(h))} /></clipPath>
       ) : null,
     );
-    return { surfaces, decor: decor.map((d) => d.node), clips };
-  }, [tiles, iso, uid, geo, centers, corners, pr.k]);
+    return { sea, seaDecor, land, decor: decor.map((d) => d.node), clips };
+  }, [tiles, iso, uid, centers, corners, poly, filler, proj]);
 
   const color = (seat: number) => state.seats[seat]?.color ?? '#888';
-  const edgeMid = (e: number) => {
+  const edgeMid = (e: number): Pt => {
     const [a, b] = geo.edges[e].v;
-    return [(vertexPos[a][0] + vertexPos[b][0]) / 2, (vertexPos[a][1] + vertexPos[b][1]) / 2] as [number, number];
+    return [(vertexPos[a][0] + vertexPos[b][0]) / 2, (vertexPos[a][1] + vertexPos[b][1]) / 2];
   };
-  const shipPos = (e: number): [number, number] => {
+  const shipPos = (e: number): Pt => {
     const [mx, my] = edgeMid(e);
     const sea = seaSide(geo, tiles, e);
     if (sea === undefined) return [mx, my];
@@ -423,21 +569,10 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
 
   const harbors = state.harbors.map((hb) => {
     const sea = seaSide(geo, tiles, hb.edge);
-    const [a, b] = geo.edges[hb.edge].v.map((v) => vertexPos[v]);
-    const [mx, my] = edgeMid(hb.edge);
-    const [cx, cy] = sea !== undefined ? centers[sea] : [mx, my];
-    const bx = mx + (cx - mx) * 0.62;
-    const by = my + (cy - my) * 0.62;
-    const plank = (p: [number, number]) => [p[0] + (bx - p[0]) * 0.55, p[1] + (by - p[1]) * 0.55];
-    return (
-      <g key={`h${hb.edge}`}>
-        {[a, b].map((p, i) => {
-          const [x2, y2] = plank(p);
-          return <line key={i} x1={p[0]} y1={p[1]} x2={x2} y2={y2} stroke="#8a6a3a" strokeWidth="0.9" strokeLinecap="round" />;
-        })}
-        <HarborBadge x={bx} y={by} type={hb.type} />
-      </g>
-    );
+    const mid = edgeMid(hb.edge);
+    const [cx, cy] = sea !== undefined ? centers[sea] : mid;
+    const sign: Pt = [mid[0] + (cx - mid[0]) * 0.66, mid[1] + (cy - mid[1]) * 0.66];
+    return <HarborPier key={`h${hb.edge}`} from={mid} to={sign} type={hb.type} />;
   });
 
   const roads: ReactNode[] = [];
@@ -449,15 +584,7 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
       boats.push({ y, node: <Boat key={`sh${e}`} x={x} y={y} color={color(r.seat)} /> });
     } else {
       const [a, b] = geo.edges[e].v.map((v) => vertexPos[v]);
-      const [x1, y1] = shrink(a, b);
-      const [x2, y2] = shrink(b, a);
-      roads.push(
-        <g key={`rd${e}`} className="el-fade">
-          <line x1={x1} y1={y1 + 0.5} x2={x2} y2={y2 + 0.5} stroke="rgb(0 0 0 / 0.35)" strokeWidth="2.1" strokeLinecap="round" />
-          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={OUTLINE} strokeWidth="2" strokeLinecap="round" />
-          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color(r.seat)} strokeWidth="1.3" strokeLinecap="round" />
-        </g>,
-      );
+      roads.push(<Road key={`rd${e}`} a={a} b={b} color={color(r.seat)} />);
     }
   }
   const houses = Object.entries(state.buildings)
@@ -465,8 +592,15 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
     .sort((a, b) => vertexPos[a.v][1] - vertexPos[b.v][1])
     .map(({ v, b }) => <House key={`b${v}-${b.city}`} x={vertexPos[v][0]} y={vertexPos[v][1]} color={color(b.seat)} city={b.city} />);
 
+  const producing = rolled ? tiles.flatMap((t, h) => (t.number === rolled.sum && h !== state.robber ? [h] : [])) : [];
   const [rx, ry] = centers[state.robber] ?? [0, 0];
   const [px, py] = centers[state.pirate] ?? [0, 0];
+
+  let burst: ReactNode = null;
+  if (fx) {
+    const at: Pt | undefined = fx.kind === 'vertex' ? vertexPos[fx.id] : fx.kind === 'edge' ? (state.routes[fx.id]?.ship ? shipPos(fx.id) : edgeMid(fx.id)) : undefined;
+    if (at) burst = <BuildBurst key={fx.seq} x={at[0]} y={at[1] - 1.5} color={fx.color} />;
+  }
 
   const pick = (kind: PickKind, id: number) => onPick?.(kind, id);
   const isSel = (kind: PickKind, id: number) => selected?.kind === kind && selected.id === id;
@@ -482,25 +616,25 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
         ))}
         {terrain.clips}
       </defs>
-      {terrain.surfaces}
+      {terrain.sea}
+      {terrain.seaDecor}
       {harbors}
+      {terrain.land}
       {terrain.decor}
-      {tiles.map((t, h) =>
-        t.number != null ? (
-          <NumberToken
-            key={`n${h}`}
-            x={centers[h][0]}
-            y={centers[h][1] - (iso ? 0.6 : 0)}
-            n={t.number}
-            glow={rolled && rolled.sum === t.number && h !== state.robber ? rolled.seq : null}
-          />
-        ) : null,
-      )}
+      {producing.map((h) => (
+        <polygon
+          key={`p${rolled?.seq}-${h}`} points={pts(corners(h))}
+          fill="rgb(253 230 138 / 0.25)" stroke="#fde68a" strokeWidth="0.9" strokeLinejoin="round"
+          className="el-hexglow" pointerEvents="none"
+        />
+      ))}
+      {tiles.map((t, h) => (t.number != null ? <NumberToken key={`n${h}`} x={centers[h][0]} y={centers[h][1] - (iso ? 0.6 : 0)} n={t.number} /> : null))}
       {roads}
       {boats.sort((a, b) => a.y - b.y).map((b) => b.node)}
       {houses}
-      <Bandit x={rx - (tiles[state.robber]?.number != null ? 3.6 : 0)} y={ry + 1} />
+      <Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} />
       <Pirate x={px} y={py + 1.2} />
+      {burst}
 
       {highlight?.hexes?.map((h) => (
         <polygon
@@ -542,3 +676,11 @@ function BoardImpl({ state, iso = false, crop = false, focus = false, highlight,
 }
 
 export const Board = memo(BoardImpl);
+
+/** Where a hex's centre is on screen (for effects drawn in HTML on top of the board). */
+export function hexScreenPos(root: ParentNode, hex: number): { x: number; y: number } | null {
+  const el = root.querySelector(`[data-hex="${hex}"]`);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}

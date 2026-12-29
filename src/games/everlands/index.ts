@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 import { Hexagon } from 'lucide-react';
 import type { GameModule } from '../types';
-import { MAX_PLAYERS, MIN_PLAYERS } from './rules';
+import { MAX_PLAYERS, MIN_PLAYERS, type ElPublicState } from './rules';
 import { STRINGS } from './strings';
 
 const everlands: GameModule = {
@@ -13,6 +13,7 @@ const everlands: GameModule = {
   icon: Hexagon,
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
+  showJoinInfo: (state: ElPublicState) => state.phase === 'setup',
   loadHost: async () => {
     const { createHost } = await import('./host');
     return createHost;

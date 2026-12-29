@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins';
 
 let ctx: AudioContext | null = null;
 
@@ -77,8 +77,18 @@ export function playSound(name: SoundName): void {
       for (let i = 0; i < 6; i++) tone(c, 900 + ((i * 397) % 500), t + i * 0.045 + (i % 2) * 0.01, 0.04, { type: 'square', volume: 0.06 });
       break;
     case 'build':
-      tone(c, 180, t, 0.12, { type: 'triangle', volume: 0.35, slideTo: 120 });
-      tone(c, 360, t + 0.02, 0.08, { type: 'sine', volume: 0.12 });
+      // Wooden thunk, a knock, then a bright chime.
+      tone(c, 170, t, 0.2, { type: 'triangle', volume: 0.45, slideTo: 85 });
+      tone(c, 420, t + 0.01, 0.06, { type: 'square', volume: 0.07 });
+      tone(c, 1047, t + 0.14, 0.25, { type: 'triangle', volume: 0.18 });
+      tone(c, 1568, t + 0.22, 0.4, { type: 'triangle', volume: 0.16 });
+      break;
+    case 'coins':
+      // Cash register "ka-ching".
+      tone(c, 2200, t, 0.05, { type: 'square', volume: 0.05 });
+      tone(c, 1760, t + 0.05, 0.05, { type: 'square', volume: 0.05 });
+      [1319, 1976, 2637].forEach((f, i) => tone(c, f, t + 0.12 + i * 0.06, 0.5 - i * 0.1, { type: 'triangle', volume: 0.22 }));
+      tone(c, 3951, t + 0.26, 0.35, { type: 'sine', volume: 0.08 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

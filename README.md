@@ -161,12 +161,15 @@ src/games/<game-id>/  One folder per game (plugin)
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
   30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
-- The TV shows a tilted board with every move. Each phone shows a flat, zoomable board (pinch/drag).
+- The TV shows a fullscreen tilted board. Dice rolls appear as a big overlay, the producing tiles
+  light up, and resource cards fly from the tiles to the players who got them. New buildings land
+  with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
   added in its own commit and can be switched on/off by the VIP before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
+
 ## Security & privacy
 
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is

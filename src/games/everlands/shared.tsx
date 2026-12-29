@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import type { LobbyState } from '../../core/protocol';
 import { ResourceIcon } from './icons';
 import { RESOURCES, type ElPublicState, type Hand, type LogEntry } from './rules';
@@ -88,4 +89,17 @@ export function logText(e: LogEntry, t: T, names: string[]): string {
     case 'win': return t.logWin(n(e.seat));
     case 'produce': return '';
   }
+}
+
+/** setTimeout that is cleared when the component unmounts. */
+export function useLater() {
+  const [timers] = useState(() => new Set<number>());
+  useEffect(() => () => timers.forEach((id) => clearTimeout(id)), [timers]);
+  return useCallback((ms: number, fn: () => void) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, ms);
+    timers.add(id);
+  }, [timers]);
 }

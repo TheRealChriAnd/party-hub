@@ -1,84 +1,139 @@
-import { ArrowLeftRight, Crown, Layers, Route as RouteIcon, Swords, Trophy } from 'lucide-react';
+import { ArrowLeftRight, Trophy } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../core/i18n';
+import { playSound } from '../../core/sound';
 import { PlayerChip } from '../../core/ui';
 import type { TVGameProps } from '../types';
-import { Board } from './Board';
+import { Board, hexScreenPos, type BoardProps } from './Board';
 import { FEATURES } from './features';
-import { MAX_PLAYERS, MIN_PLAYERS, type ElPublicState, type LogEntry } from './rules';
-import { Cards, Dice, logText, promptFor, seatNames } from './shared';
+import { RESOURCE_COLORS, ResourceIcon } from './icons';
+import { MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, type ElPublicState, type Hand, type LogEntry, type Resource } from './rules';
+import { Cards, Die, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
-function Seats({ state, names }: { state: ElPublicState; names: string[] }) {
-  const over = state.phase === 'gameOver';
-  const order = over ? state.seats.map((_, i) => i).sort((a, b) => state.seats[b].vp - state.seats[a].vp) : state.seats.map((_, i) => i);
+/** How long the dice overlay covers the board. */
+const ROLL_MS = 2400;
+const FLIGHT_MS = 1300;
+
+type Fx = NonNullable<BoardProps['fx']>;
+interface Flight { id: number; hex: number; seat: number; resource: Resource; delay: number }
+interface Payout { seq: number; gains: Record<number, number>; landed: Record<number, number> }
+
+let flightIds = 0;
+
+/** Which tiles each gained card came from, so it can fly from there to the player's name. */
+function planFlights(state: ElPublicState, gains: Record<number, Partial<Hand>>, sum: number | null): Flight[] {
+  const geo = geometryFor(state.tiles);
+  const flights: Flight[] = [];
+  for (const [key, hand] of Object.entries(gains)) {
+    const seat = Number(key);
+    for (const resource of RESOURCES) {
+      const count = hand[resource] ?? 0;
+      if (!count) continue;
+      const sources = state.tiles.flatMap((t, h) =>
+        TERRAIN_RESOURCE[t.terrain] === resource
+        && (sum === null || (t.number === sum && h !== state.robber))
+        && geo.hexCorners[h].some((v) => state.buildings[v]?.seat === seat)
+          ? [h]
+          : [],
+      );
+      if (!sources.length) continue;
+      for (let i = 0; i < count; i++) flights.push({ id: ++flightIds, hex: sources[i % sources.length], seat, resource, delay: 0 });
+    }
+  }
+  return flights.map((f, i) => ({ ...f, delay: i * 120 }));
+}
+
+function FlyingCard({ flight, onLand }: { flight: Flight; onLand(f: Flight): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const from = hexScreenPos(document, flight.hex);
+    const chip = document.querySelector(`[data-seat-chip="${flight.seat}"]`)?.getBoundingClientRect();
+    if (!el || !from || !chip) {
+      onLand(flight);
+      return;
+    }
+    const dx = chip.left + chip.width / 2 - from.x;
+    const dy = chip.top + chip.height / 2 - from.y;
+    el.style.left = `${from.x}px`;
+    el.style.top = `${from.y}px`;
+    const at = (x: number, y: number, s: number) => `translate(calc(-50% + ${x.toFixed(0)}px), calc(-50% + ${y.toFixed(0)}px)) scale(${s})`;
+    const anim = el.animate(
+      [
+        { transform: at(0, 0, 0.3), opacity: 0 },
+        { transform: at(0, -50, 1.3), opacity: 1, offset: 0.22 },
+        { transform: at(dx * 0.45, dy * 0.45 - 70, 1.05), opacity: 1, offset: 0.6 },
+        { transform: at(dx, dy, 0.45), opacity: 0.7 },
+      ],
+      { duration: FLIGHT_MS, delay: flight.delay, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' },
+    );
+    anim.onfinish = () => onLand(flight);
+    return () => anim.cancel();
+  }, [flight, onLand]);
   return (
-    <div className="flex flex-col gap-2">
-      {order.map((i) => {
-        const s = state.seats[i];
-        const active = !over && i === state.current;
-        const winner = over && i === state.winner;
-        return (
-          <div
-            key={s.playerId}
-            className={`rounded-2xl border px-4 py-3 transition-all duration-500 ${s.gone ? 'opacity-35' : ''} ${
-              active || winner ? 'border-white/20 bg-white/[0.08]' : 'border-white/[0.06] bg-white/[0.025]'
-            }`}
-            style={active || winner ? { boxShadow: `inset 0.25rem 0 0 0 ${s.color}` } : undefined}
-          >
-            <div className="flex items-center gap-3">
-              <span className="size-3.5 shrink-0 rounded-full ring-2 ring-black/30" style={{ backgroundColor: s.color }} />
-              <span className="min-w-0 flex-1 truncate text-xl font-medium">{names[i]}</span>
-              {winner && <Crown className="size-5 text-accent" />}
-              <span key={s.vp} className="animate-bump text-3xl font-semibold tabular-nums tracking-tight">{s.vp}</span>
-            </div>
-            <div className="mt-1.5 flex items-center gap-4 pl-6.5 text-base text-white/50">
-              <span className="inline-flex items-center gap-1.5 tabular-nums"><Layers className="size-4" />{s.cards}</span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums"><span className="grid h-4 w-3 place-items-center rounded-[3px] border border-current text-[0.55rem] font-bold">?</span>{s.devCards}</span>
-              <span className={`inline-flex items-center gap-1.5 tabular-nums ${state.army === i ? 'text-accent' : ''}`}><Swords className="size-4" />{s.knights}</span>
-              <span className={`inline-flex items-center gap-1.5 tabular-nums ${state.longest === i ? 'text-accent' : ''}`}><RouteIcon className="size-4" />{s.routeLength}</span>
-            </div>
-          </div>
-        );
-      })}
+    <div
+      ref={ref}
+      className="pointer-events-none fixed z-30 grid size-20 place-items-center rounded-3xl border-2 bg-[#fbf7ee] opacity-0 shadow-[0_1rem_2.5rem_rgb(0_0_0/0.5)]"
+      style={{ borderColor: RESOURCE_COLORS[flight.resource] }}
+    >
+      <ResourceIcon resource={flight.resource} className="size-14" />
     </div>
   );
 }
 
-function LogLine({ entry, names, state }: { entry: LogEntry; names: string[]; state: ElPublicState }) {
+function DiceOverlay({ values }: { values: [number, number] }) {
   const t = useT(STRINGS);
-  if (entry.k === 'produce') {
-    const seats = Object.entries(entry.gains);
-    if (!seats.length) return <span className="text-white/40">{t.noProduction}</span>;
-    return (
-      <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {seats.map(([seat, hand]) => (
-          <span key={seat} className="inline-flex items-center gap-2">
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: state.seats[Number(seat)]?.color }} />
-            <Cards hand={hand} size="size-5" />
-          </span>
-        ))}
-      </span>
-    );
-  }
-  if (entry.k === 'trade') {
-    return (
-      <span className="flex flex-wrap items-center gap-2">
-        {logText(entry, t, names)}
-        <Cards hand={entry.give} size="size-4.5" />
-        <ArrowLeftRight className="size-4 text-white/40" />
-        <Cards hand={entry.get} size="size-4.5" />
-      </span>
-    );
-  }
-  if (entry.k === 'gold') {
-    return <span className="flex items-center gap-2">{logText(entry, t, names)} <Cards hand={entry.got} size="size-4.5" /></span>;
-  }
-  const seat = 'seat' in entry && typeof entry.seat === 'number' ? entry.seat : null;
+  const sum = values[0] + values[1];
   return (
-    <span className="flex items-center gap-2">
-      {seat !== null && <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: state.seats[seat]?.color }} />}
-      {logText(entry, t, names)}
-    </span>
+    <div className="el-overlay fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-md">
+      <div className="flex flex-col items-center gap-8">
+        <div className="flex gap-10">
+          <div className="el-tumble drop-shadow-[0_2rem_2rem_rgb(0_0_0/0.5)]" style={{ ['--from' as string]: '-40vw' }}>
+            <Die value={values[0]} className="size-44" />
+          </div>
+          <div className="el-tumble drop-shadow-[0_2rem_2rem_rgb(0_0_0/0.5)]" style={{ ['--from' as string]: '40vw', animationDelay: '90ms' }}>
+            <Die value={values[1]} className="size-44" red />
+          </div>
+        </div>
+        <div className={`el-sum text-9xl font-semibold tabular-nums tracking-tight ${sum === 7 ? 'text-bad' : 'text-white'}`}>{sum}</div>
+        {sum === 7 && <div className="el-sum text-4xl font-medium text-rose-200">{t.banditStrikes}</div>}
+      </div>
+    </div>
+  );
+}
+
+function SeatChips({ state, names, payout }: { state: ElPublicState; names: string[]; payout: Payout | null }) {
+  const over = state.phase === 'gameOver';
+  return (
+    <div className="absolute top-6 right-8 z-10 flex flex-wrap justify-end gap-3">
+      {state.seats.map((s, i) => {
+        const gain = payout?.gains[i] ?? 0;
+        const landed = payout?.landed[i] ?? 0;
+        const lit = gain > 0 || (over && state.winner === i);
+        return (
+          <div
+            key={s.playerId}
+            data-seat-chip={i}
+            className={`animate-enter flex items-center gap-3 rounded-full border bg-black/55 py-2.5 pr-4 pl-3 backdrop-blur-xl transition-all duration-500 ${
+              lit ? 'scale-105' : payout ? 'opacity-50' : ''
+            }`}
+            style={{
+              animationDelay: `${i * 60}ms`,
+              borderColor: lit ? s.color : 'rgb(255 255 255 / 0.12)',
+              boxShadow: landed ? `0 0 2rem ${s.color}90` : undefined,
+            }}
+          >
+            <span className="size-4 rounded-full" style={{ backgroundColor: s.color }} />
+            <span className="text-2xl font-medium">{names[i]}</span>
+            <span className="inline-flex items-center gap-1 text-xl text-white/60 tabular-nums"><Trophy className="size-5" />{s.vp}</span>
+            {landed > 0 && (
+              <span key={landed} className="animate-bump rounded-full bg-good px-2.5 py-0.5 text-xl font-bold text-black tabular-nums">+{landed}</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -88,15 +143,13 @@ function Setup({ state, lobby }: TVGameProps<ElPublicState>) {
   const vip = lobby.players.find((p) => p.isVip);
   const on = FEATURES.filter((f) => state.settings.features[f.id]);
   return (
-    <div className="flex h-full gap-8 p-8 pb-20">
-      <div className="animate-enter-scale min-w-0 flex-1">
-        <Board state={{ ...state, seats: [] }} iso className="size-full drop-shadow-[0_2rem_3rem_rgb(0_0_0/0.5)]" />
-      </div>
-      <div className="flex w-[26rem] shrink-0 flex-col justify-center gap-7">
+    <div className="relative h-full overflow-hidden">
+      <Board state={{ ...state, seats: [] }} iso fill crop padding={[10, 110, 10, 10]} className="animate-enter absolute inset-0 size-full" />
+      <div className="absolute inset-y-0 right-0 flex w-[34rem] flex-col justify-center gap-7 bg-gradient-to-l from-black/85 via-black/70 to-transparent py-12 pr-12 pl-20">
         <div className="animate-enter">
           <div className="eyebrow">{t.playersRange}</div>
           <h1 className="mt-1 text-6xl font-semibold tracking-tight">{t.title}</h1>
-          <p className="mt-3 text-xl leading-snug text-white/55">{t.description}</p>
+          <p className="mt-3 text-xl leading-snug text-white/65">{t.description}</p>
         </div>
         <div className="animate-enter flex items-center gap-3 text-2xl font-medium" style={{ animationDelay: '80ms' }}>
           <Trophy className="size-6 text-accent" /> {t.firstTo(state.settings.targetVp)}
@@ -108,7 +161,7 @@ function Setup({ state, lobby }: TVGameProps<ElPublicState>) {
           <div className="eyebrow">{t.extraRules}</div>
           {on.length ? on.map((f) => <div key={f.id} className="text-lg">{f.text[lobby.lang].name}</div>) : <div className="text-lg text-white/45">{t.noExtraRules}</div>}
         </div>
-        <div className="animate-breathe text-xl text-white/60">
+        <div className="animate-breathe text-xl text-white/70">
           {players.length < MIN_PLAYERS ? t.needPlayers(players.length) : players.length > MAX_PLAYERS ? t.tooManyPlayers : vip ? t.vipSetsUp(vip.name) : ''}
         </div>
       </div>
@@ -116,69 +169,123 @@ function Setup({ state, lobby }: TVGameProps<ElPublicState>) {
   );
 }
 
-export default function EverlandsTV({ state, lobby }: TVGameProps<ElPublicState>) {
+function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const t = useT(STRINGS);
-  if (state.phase === 'setup') return <Setup state={state} lobby={lobby} />;
-
+  const later = useLater();
   const names = seatNames(state, lobby);
   const over = state.phase === 'gameOver';
-  const currentColor = state.seats[state.current]?.color;
-  const recent = state.log.slice(-6).reverse();
+  const current = state.seats[state.current];
+
+  const [overlay, setOverlay] = useState<{ seq: number; values: [number, number] } | null>(null);
+  const [glow, setGlow] = useState<{ sum: number; seq: number } | null>(null);
+  const [fx, setFx] = useState<Fx | null>(null);
+  const [toast, setToast] = useState<{ seq: number; seat: number; text: string } | null>(null);
+  const [payout, setPayout] = useState<Payout | null>(null);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const lastSeq = useRef<number | null>(null);
+  const lastCoin = useRef(0);
+
+  // React to new log entries: dice, production and builds get their own animations.
+  useEffect(() => {
+    const newest = state.log.at(-1)?.seq ?? 0;
+    const seen = lastSeq.current;
+    lastSeq.current = newest;
+    if (seen === null) return;
+    let sum: number | null = null;
+    let wait = 0;
+    for (const e of state.log.filter((x: LogEntry) => x.seq > seen)) {
+      if (e.k === 'roll') {
+        const { seq, dice } = e;
+        sum = dice[0] + dice[1];
+        const rolled = { sum, seq };
+        wait = ROLL_MS - 250;
+        later(0, () => setOverlay({ seq, values: dice }));
+        later(ROLL_MS, () => setOverlay((o) => (o?.seq === seq ? null : o)));
+        later(wait, () => setGlow(rolled));
+      } else if (e.k === 'produce') {
+        const plan = planFlights(state, e.gains, sum);
+        if (!plan.length) continue;
+        const gains = Object.fromEntries(Object.entries(e.gains).map(([seat, hand]) => [seat, handTotal(hand)]));
+        const seq = e.seq;
+        later(wait, () => setPayout({ seq, gains, landed: {} }));
+        later(wait + 450, () => setFlights((f) => [...f, ...plan]));
+        later(wait + 450 + plan.length * 120 + FLIGHT_MS + 2600, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if ((e.k === 'build' && e.piece !== 'dev') || e.k === 'moveShip') {
+        const piece = e.k === 'build' ? e.piece : 'ship';
+        const color = state.seats[e.seat]?.color ?? '#fff';
+        const text = `${names[e.seat] ?? ''} ${e.k === 'build' ? t.built[e.piece] : t.movedShip}`;
+        const { seq, seat, at } = e;
+        later(0, () => {
+          setFx({ seq, kind: piece === 'settlement' || piece === 'city' ? 'vertex' : 'edge', id: at, color });
+          setToast({ seq, seat, text });
+        });
+        later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
+      }
+    }
+  }, [state, later, names, t]);
+
+  const onLand = useCallback((f: Flight) => {
+    setFlights((list) => list.filter((x) => x.id !== f.id));
+    setPayout((p) => (p ? { ...p, landed: { ...p.landed, [f.seat]: (p.landed[f.seat] ?? 0) + 1 } } : p));
+    const now = performance.now();
+    if (now - lastCoin.current > 160) {
+      lastCoin.current = now;
+      playSound('coins');
+    }
+  }, []);
+
   const trade = state.trade;
-  const rolled = state.dice ? { sum: state.dice.values[0] + state.dice.values[1], seq: state.dice.seq } : null;
-
   return (
-    <div className="flex h-full gap-6 p-6 pb-20">
-      <div className="relative min-w-0 flex-1">
-        <Board state={state} iso rolled={rolled} className="size-full drop-shadow-[0_2rem_3rem_rgb(0_0_0/0.5)]" />
-        {over && state.winner !== null && (
-          <div className="absolute inset-0 grid place-items-center">
-            <div className="animate-enter-scale card flex flex-col items-center gap-3 px-14 py-10 text-center" style={{ borderColor: `${state.seats[state.winner].color}80` }}>
-              <Trophy className="size-14 text-accent" strokeWidth={1.5} />
-              <div className="text-6xl font-semibold tracking-tight">{t.wins(names[state.winner])}</div>
-              <div className="text-2xl text-white/55">{t.vp(state.seats[state.winner].vp)}</div>
-            </div>
+    <div className="relative h-full overflow-hidden">
+      <Board state={state} iso fill crop padding={[22, 10, 8, 10]} rolled={glow} fx={fx} className="absolute inset-0 size-full" />
+
+      {!over && current && (
+        <div className="absolute top-6 left-8 z-10 flex flex-col items-start gap-3">
+          <div
+            className="flex items-center gap-4 rounded-full border bg-black/55 py-3 pr-7 pl-5 backdrop-blur-xl transition-colors duration-500"
+            style={{ borderColor: `${current.color}90` }}
+          >
+            <span className="size-5 rounded-full" style={{ backgroundColor: current.color, boxShadow: `0 0 1.25rem ${current.color}` }} />
+            <span key={`${state.phase}-${state.current}-${state.freeRoutes}`} className="animate-enter text-3xl font-semibold tracking-tight">
+              {promptFor(state, t, names)}
+            </span>
           </div>
-        )}
-      </div>
-
-      <aside className="flex w-[24rem] shrink-0 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div className="text-2xl font-semibold tracking-tight">{t.title}</div>
-          <div className="inline-flex items-center gap-2 text-lg text-white/50"><Trophy className="size-5" />{state.settings.targetVp}</div>
-        </div>
-
-        <div className="card flex items-center gap-4 p-4" style={currentColor && !over ? { borderColor: `${currentColor}60` } : undefined}>
-          <div key={`${state.phase}-${state.current}`} className="animate-enter min-w-0 flex-1 text-xl font-medium leading-snug">
-            {promptFor(state, t, names)}
-          </div>
-          <Dice dice={state.dice} className="size-12" />
-        </div>
-
-        <Seats state={state} names={names} />
-
-        {trade && (
-          <div className="animate-slide-in card flex flex-col gap-2 p-4" style={{ borderColor: `${state.seats[trade.seat].color}60` }}>
-            <div className="text-lg font-medium">{t.offerFrom(names[trade.seat])}</div>
-            <div className="flex items-center gap-3 text-lg">
-              <Cards hand={trade.give} size="size-6" />
-              <ArrowLeftRight className="size-5 text-white/40" />
-              <Cards hand={trade.get} size="size-6" />
+          {toast && (
+            <div key={toast.seq} className="animate-enter-scale flex items-center gap-3 rounded-full border border-white/15 bg-black/55 py-2.5 pr-6 pl-4 text-2xl backdrop-blur-xl">
+              <span className="size-4 rounded-full" style={{ backgroundColor: state.seats[toast.seat]?.color }} />
+              {toast.text}
             </div>
-            {trade.declined.length > 0 && (
-              <div className="text-base text-white/40">{t.declinedBy(trade.declined.map((s) => names[s]).join(', '))}</div>
-            )}
-          </div>
-        )}
-
-        <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-lg text-white/70 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]">
-          {recent.map((e) => (
-            <div key={e.seq} className="animate-slide-in">
-              <LogLine entry={e} names={names} state={state} />
-            </div>
-          ))}
+          )}
         </div>
-      </aside>
+      )}
+
+      {(payout || over) && <SeatChips state={state} names={names} payout={payout} />}
+
+      {trade && !over && (
+        <div className="animate-enter absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-5 rounded-3xl border bg-black/60 px-7 py-4 backdrop-blur-xl" style={{ borderColor: `${state.seats[trade.seat].color}80` }}>
+          <span className="text-2xl font-medium">{t.offerFrom(names[trade.seat])}</span>
+          <Cards hand={trade.give} size="size-8" className="text-2xl" />
+          <ArrowLeftRight className="size-6 text-white/45" />
+          <Cards hand={trade.get} size="size-8" className="text-2xl" />
+        </div>
+      )}
+
+      {over && state.winner !== null && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black/30 backdrop-blur-[2px]">
+          <div className="animate-enter-scale card flex flex-col items-center gap-3 px-14 py-10 text-center" style={{ borderColor: `${state.seats[state.winner].color}80` }}>
+            <Trophy className="size-14 text-accent" strokeWidth={1.5} />
+            <div className="text-6xl font-semibold tracking-tight">{t.wins(names[state.winner])}</div>
+            <div className="text-2xl text-white/55">{t.vp(state.seats[state.winner].vp)}</div>
+          </div>
+        </div>
+      )}
+
+      {overlay && <DiceOverlay key={overlay.seq} values={overlay.values} />}
+      {flights.map((f) => <FlyingCard key={f.id} flight={f} onLand={onLand} />)}
     </div>
   );
+}
+
+export default function EverlandsTV({ state, lobby }: TVGameProps<ElPublicState>) {
+  return state.phase === 'setup' ? <Setup state={state} lobby={lobby} /> : <Game state={state} lobby={lobby} />;
 }

@@ -120,11 +120,13 @@ function GameScreen({ lobby, game, gameModule }: EngineSnapshot & { gameModule: 
       >
         <View state={game} lobby={lobby} />
       </Suspense>
-      <div className="fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-black/40 px-5 py-2 text-lg text-white/55 backdrop-blur-xl">
+      {gameModule.showJoinInfo?.(game) && (
+      <div className="animate-enter fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-black/40 px-5 py-2 text-lg text-white/55 backdrop-blur-xl">
         <span>{t.join}: <b className="font-semibold text-zinc-100">{displayUrl()}</b></span>
         <span className="h-4 w-px bg-white/15" />
         <span>{t.code} <b className="font-semibold tracking-[0.25em] text-accent">{lobby.roomCode}</b></span>
       </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeftRight, Check, Dices, Eye, Hammer, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Shuffle, Trophy, X } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { PlayerInfo } from '../../core/protocol';
+import { playSound, unlockAudio } from '../../core/sound';
 import type { PhoneGameProps } from '../types';
 import { Board, type PickKind } from './Board';
 import { FEATURES } from './features';
@@ -9,10 +10,10 @@ import { ResourceIcon } from './icons';
 import {
   COSTS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
   canBuildCity, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
-  type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type Piece, type Resource,
+  type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
 import { PanZoom } from './PanZoom';
-import { Cards, Dice, promptFor, seatNames } from './shared';
+import { Cards, Dice, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
 type Mode = 'road' | 'ship' | 'settlement' | 'city' | 'moveShip';
@@ -355,8 +356,53 @@ function BuildPanel({ state, priv, spots, onMode, act }: {
   );
 }
 
-interface Ui {
-  stamp: string;
+/** Matches the TV: the cards land there once the dice overlay is gone. */
+const PAYDAY_DELAY_MS = 2600;
+
+/** Ka-ching and a short "You got …" note whenever resources come in. */
+function Payday({ state, seat }: { state: ElPublicState; seat: number }) {
+  const t = useT(STRINGS);
+  const [shown, setShown] = useState<{ seq: number; hand: Partial<Hand> } | null>(null);
+  const lastSeq = useRef<number | null>(null);
+  const later = useLater();
+
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    document.addEventListener('pointerdown', unlock);
+    return () => document.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  useEffect(() => {
+    const seen = lastSeq.current;
+    lastSeq.current = state.log.at(-1)?.seq ?? 0;
+    if (seen === null) return;
+    const fresh = state.log.filter((e: LogEntry) => e.seq > seen);
+    const rolled = fresh.some((e) => e.k === 'roll');
+    for (const e of fresh) {
+      const hand = e.k === 'produce' ? e.gains[seat] : e.k === 'gold' && e.seat === seat ? e.got : undefined;
+      if (!hand || handTotal(hand) === 0) continue;
+      const { seq } = e;
+      later(e.k === 'produce' && rolled ? PAYDAY_DELAY_MS : 0, () => {
+        playSound('coins');
+        navigator.vibrate?.([40, 60, 40]);
+        setShown({ seq, hand });
+      });
+      later((rolled ? PAYDAY_DELAY_MS : 0) + 3000, () => setShown((x) => (x?.seq === seq ? null : x)));
+    }
+  }, [state.log, seat, later]);
+
+  if (!shown) return null;
+  return (
+    <div key={shown.seq} className="animate-enter-scale pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-40 flex justify-center px-4">
+      <div className="flex items-center gap-3 rounded-full border border-good/40 bg-black/80 py-2.5 pr-5 pl-4 text-lg font-semibold shadow-[0_0_2rem_rgb(34_197_94/0.35)] backdrop-blur-xl">
+        <span className="text-good">{t.youGot}</span>
+        <Cards hand={shown.hand} size="size-7" />
+      </div>
+    </div>
+  );
+}
+
+interface Ui {  stamp: string;
   mode: Mode | null;
   selected: { kind: PickKind; id: number } | null;
   shipFrom: number | null;
@@ -545,6 +591,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const rolled = state.dice ? { sum: state.dice.values[0] + state.dice.values[1], seq: state.dice.seq } : null;
   return (
     <div className="flex flex-col gap-3">
+      <Payday state={state} seat={seat} />
       <div className="flex items-center gap-3">
         <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: state.seats[state.current].color }} />
         <div key={stamp.split('|').slice(0, 3).join()} className="animate-enter min-w-0 flex-1 text-[0.95rem] font-medium leading-snug">
@@ -557,7 +604,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       </div>
 
       <PanZoom className="h-[42svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]">
-        <Board state={state} crop focus highlight={highlight} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
+        <Board state={state} crop fill focus highlight={highlight} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
       </PanZoom>
 
       {hint && <div className="animate-enter text-center text-sm text-accent-soft">{hint}</div>}
