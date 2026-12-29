@@ -178,15 +178,6 @@ button:disabled {
   70% { transform: scale(0.94, 1.06); }
   100% { opacity: 1; transform: none; }
 }
-/* Roads are drawn from one end to the other (lines use pathLength="1"). */
-.el-draw {
-  stroke-dasharray: 1;
-  animation: el-draw 0.7s var(--ease-out-expo) both;
-}
-@keyframes el-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
 .el-ring,
 .el-flash {
   transform-box: fill-box;

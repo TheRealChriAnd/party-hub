@@ -160,10 +160,14 @@ src/games/<game-id>/  One folder per game (plugin)
   bandit and pirate, longest route (roads + ships), largest army, and gold fields (pick any resource).
 - The start is villages only: each player places 2 villages in snake order (no starting roads), and
   the second village pays out its neighbouring resources.
+- Villages only go on every other corner of the grid (the top corner of a hex and its two lower side
+  corners). Any two villages are therefore an even number of roads/ships apart, and each harbor has
+  exactly one usable corner, where its pier starts.
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
   30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
-- The TV shows a fullscreen tilted board. Dice rolls appear as a big overlay, the producing tiles
+- The TV shows a fullscreen tilted board, framed so the whole playable map fills the screen
+  (anything beyond the map is fog). Dice rolls appear as a big overlay, the producing tiles
   light up, and resource cards fly from the tiles to the players who got them. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.

@@ -5,7 +5,7 @@ import { buildGeometry, type HexCoord } from './hex';
 import { EverlandsHost } from './host';
 import { generateMap } from './maps';
 import {
-  canMoveRobberTo, geometryFor, handTotal, longestRoute, movableShips, validRoutes, validSettlements,
+  canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, validRoutes, validSettlements,
   type ElAction, type ElPrivateState, type Hand,
 } from './rules';
 
@@ -109,6 +109,20 @@ describe('Everlands host', () => {
     for (const v of Object.keys(g.pub().buildings).map(Number)) {
       expect(geo.vertices[v].neighbours.some((n) => g.pub().buildings[n])).toBe(false);
     }
+  });
+
+  it('villages use every other corner, so each harbor has exactly one', () => {
+    const g = setup(4);
+    begin(g);
+    const view = g.host.view();
+    const geo = geometryFor(view.tiles);
+    const spots = validSettlements(view, 0, true);
+    expect(spots.length).toBeGreaterThan(0);
+    expect(spots.every((v) => isVillageCorner(geo.vertices[v]))).toBe(true);
+    // Corners next to each other are never both village corners: paths between villages have even length.
+    expect(geo.edges.every((e) => e.v.filter((v) => isVillageCorner(geo.vertices[v])).length === 1)).toBe(true);
+    const other = geo.edges[geo.vertices[spots[0]].edges[0]].v.find((v) => v !== spots[0])!;
+    expect(validSettlements(view, 0, true)).not.toContain(other);
   });
 
   it('only the current player may act, and only after rolling', () => {

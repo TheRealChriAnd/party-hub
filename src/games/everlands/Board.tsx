@@ -1,7 +1,7 @@
 import { memo, useId, useMemo, type ReactNode } from 'react';
 import { CORNER_OFFSETS, SQRT3_2, type Geometry } from './hex';
 import { RESOURCE_COLORS, ResourceGlyph } from './icons';
-import { geometryFor, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
+import { geometryFor, isVillageCorner, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
 
 /** Hex radius in SVG units. */
 const S = 10;
@@ -40,8 +40,10 @@ export interface BoardProps {
   crop?: boolean;
   /** Space around the land when cropping: top, right, bottom, left (SVG units). */
   padding?: readonly [number, number, number, number];
-  /** Surround the map with extra sea so it runs off the edges of the view. */
+  /** Surround the map with fog so it runs off the edges of the view. */
   fill?: boolean;
+  /** Frame exactly the whole map and fill the view with it (edges may be cut off). */
+  cover?: boolean;
   /** Zoom further in to the highlighted targets so they are easy to tap. */
   focus?: boolean;
   highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[] };
@@ -228,7 +230,6 @@ function NumberToken({ x, y, n }: { x: number; y: number; n: number }) {
 // ---------- pieces ----------
 
 const OUTLINE = '#141417';
-const SHADE = 'rgb(0 0 0 / 0.28)';
 const DEEP = 'rgb(0 0 0 / 0.45)';
 const LIGHT = 'rgb(255 255 255 / 0.28)';
 
@@ -242,15 +243,91 @@ function Face({ d, color, shade }: { d: string; color: string; shade?: string })
   );
 }
 
+type P = [number, number];
+const EDGE = 'rgb(16 12 10 / 0.7)';
+const path = (ps: P[]) => `M${ps.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L')} Z`;
+/** Receding direction of the pieces' depth (back and to the right). */
+const DEPTH: P = [0.62, -0.4];
+
+/** One flat face in the player colour, with an optional shade and the shared top-lit sheen. */
+function Side({ ps, color, shade, sheen = false }: { ps: P[]; color: string; shade?: string; sheen?: boolean }) {
+  const d = path(ps);
+  return (
+    <>
+      <path d={d} fill={color} />
+      {shade && <path d={d} fill={shade} />}
+      {sheen && <path d={d} fill="url(#el-sheen)" />}
+      <path d={d} fill="none" stroke={EDGE} strokeWidth="0.16" strokeLinejoin="round" />
+    </>
+  );
+}
+
+const WINDOW = '#ffe3a1';
+
+/** A gabled house block standing on the baseline, front face from x to x + w. */
+function Gabled({ x, w, d, h, roof, color, door = false, windows = 0 }: {
+  x: number; w: number; d: number; h: number; roof: number; color: string; door?: boolean; windows?: number;
+}) {
+  const [dx, dy] = [DEPTH[0] * d, DEPTH[1] * d];
+  const apex: P = [x + w / 2, -h - roof];
+  const o = 0.28; // eave overhang
+  const front: P[] = [[x, 0], [x + w, 0], [x + w, -h], apex, [x, -h]];
+  const side: P[] = [[x + w, 0], [x + w + dx, dy], [x + w + dx, -h + dy], [x + w, -h]];
+  const slope: P[] = [
+    [apex[0] - dx * 0.08, apex[1] + dy * -0.08 - 0.05],
+    [apex[0] + dx * 1.06, apex[1] + dy * 1.06],
+    [x + w + dx * 1.06 + o, -h + dy * 1.06 + o * 0.6],
+    [x + w + o - dx * 0.08, -h + o * 0.6 - dy * 0.08],
+  ];
+  return (
+    <>
+      <Side ps={side} color={color} shade="rgb(0 0 0 / 0.34)" />
+      <Side ps={front} color={color} sheen />
+      <Side ps={slope} color={color} shade="rgb(0 0 0 / 0.44)" />
+      {/* front roof rim */}
+      <path d={`M${x - o} ${-h + o * 0.6} L${apex[0]} ${apex[1] - 0.05}`} stroke={color} strokeWidth="0.42" strokeLinecap="round" />
+      <path d={`M${x - o} ${-h + o * 0.6} L${apex[0]} ${apex[1] - 0.05}`} stroke="rgb(0 0 0 / 0.3)" strokeWidth="0.42" strokeLinecap="round" />
+      <path d={`M${apex[0] + 0.1} ${apex[1] - 0.15} L${apex[0] + dx} ${apex[1] + dy - 0.1}`} stroke="rgb(255 255 255 / 0.5)" strokeWidth="0.18" strokeLinecap="round" />
+      {door && <path d={`M${x + w / 2 - 0.36} 0 V${-0.95} a0.36 0.36 0 0 1 0.72 0 V0 Z`} fill="rgb(30 18 10 / 0.75)" />}
+      {Array.from({ length: windows }, (_, i) => {
+        const cx = x + ((i + 1) * w) / (windows + 1);
+        return <rect key={i} x={cx - 0.27} y={-h + 0.45} width="0.54" height="0.62" rx="0.08" fill={WINDOW} stroke="rgb(30 18 10 / 0.6)" strokeWidth="0.1" />;
+      })}
+    </>
+  );
+}
+
+/** A square tower with a pointed roof. */
+function Tower({ x, w, h, roof, color, cap }: { x: number; w: number; h: number; roof: number; color: string; cap?: string }) {
+  const [dx, dy] = [DEPTH[0] * w * 0.8, DEPTH[1] * w * 0.8];
+  const front: P[] = [[x, 0], [x + w, 0], [x + w, -h], [x, -h]];
+  const side: P[] = [[x + w, 0], [x + w + dx, dy], [x + w + dx, -h + dy], [x + w, -h]];
+  const tip: P = [x + (w + dx) / 2, -h - roof + dy / 2];
+  return (
+    <>
+      <Side ps={side} color={color} shade="rgb(0 0 0 / 0.34)" />
+      <Side ps={front} color={color} sheen />
+      <Side ps={[[x - 0.15, -h + 0.1], [x + w + 0.1, -h + 0.1], tip]} color={cap ?? color} shade={cap ? undefined : 'rgb(0 0 0 / 0.2)'} />
+      <Side ps={[[x + w + 0.1, -h + 0.1], [x + w + dx + 0.1, -h + dy], tip]} color={cap ?? color} shade="rgb(0 0 0 / 0.45)" />
+      <rect x={x + w / 2 - 0.25} y={-h + 0.6} width="0.5" height="0.75" rx="0.25" fill={WINDOW} stroke="rgb(30 18 10 / 0.6)" strokeWidth="0.1" />
+    </>
+  );
+}
+
+function Shadow({ rx, cx = 0.6 }: { rx: number; cx?: number }) {
+  return (
+    <>
+      <ellipse cx={cx} cy="0.15" rx={rx + 0.6} ry={rx * 0.34 + 0.3} fill="rgb(0 0 0 / 0.16)" />
+      <ellipse cx={cx} cy="0.1" rx={rx} ry={rx * 0.3} fill="rgb(0 0 0 / 0.28)" />
+    </>
+  );
+}
+
 function Village({ color }: { color: string }) {
   return (
     <>
-      <ellipse cx="0.3" cy="0.4" rx="2.8" ry="0.95" fill="rgb(0 0 0 / 0.38)" />
-      <Face d="M0.5 0.3 L2.1 -0.5 V-2.6 L0.5 -1.9 Z" color={color} shade={DEEP} />
-      <Face d="M-1.9 0.3 H0.5 V-1.9 L-0.7 -3.4 L-1.9 -1.9 Z" color={color} />
-      <Face d="M-0.7 -3.4 L0.9 -4.1 L2.1 -2.6 L0.5 -1.9 Z" color={color} shade={SHADE} />
-      <path d="M-0.7 -3.4 L0.9 -4.1" stroke={LIGHT} strokeWidth="0.3" strokeLinecap="round" />
-      <rect x="-1.05" y="-1" width="0.75" height="1.3" rx="0.1" fill={DEEP} />
+      <Shadow rx={2.6} />
+      <Gabled x={-1.6} w={3.2} d={2.6} h={2.1} roof={1.6} color={color} door />
     </>
   );
 }
@@ -258,68 +335,61 @@ function Village({ color }: { color: string }) {
 function City({ color }: { color: string }) {
   return (
     <>
-      <ellipse cx="0.4" cy="0.45" rx="3.7" ry="1.1" fill="rgb(0 0 0 / 0.4)" />
-      {/* hall */}
-      <Face d="M1.2 0.3 L2.9 -0.5 V-2.2 L1.2 -1.5 Z" color={color} shade={DEEP} />
-      <Face d="M-1.2 0.3 H1.2 V-1.5 L0 -2.8 L-1.2 -1.5 Z" color={color} />
-      <Face d="M0 -2.8 L1.7 -3.5 L2.9 -2.2 L1.2 -1.5 Z" color={color} shade={SHADE} />
-      <rect x="-0.35" y="-0.9" width="0.7" height="1.2" rx="0.1" fill={DEEP} />
-      {/* tower */}
-      <Face d="M-1.2 0.3 L-0.2 -0.2 V-4.4 L-1.2 -3.9 Z" color={color} shade={DEEP} />
-      <Face d="M-3.1 0.3 H-1.2 V-3.9 H-3.1 Z" color={color} />
-      <Face d="M-3.1 -3.9 L-2.15 -6.3 L-1.2 -3.9 Z" color={color} shade={SHADE} />
-      <Face d="M-1.2 -3.9 L-2.15 -6.3 L-0.2 -4.4 Z" color={color} shade={DEEP} />
-      <path d="M-2.15 -6.3 V-7.3" stroke={OUTLINE} strokeWidth="0.22" />
-      <path d="M-2.15 -7.3 L-0.95 -6.95 L-2.15 -6.6 Z" fill={color} stroke={OUTLINE} strokeWidth="0.15" strokeLinejoin="round" />
-      <rect x="-2.5" y="-3.1" width="0.7" height="0.95" rx="0.35" fill={DEEP} />
-      <rect x="-2.5" y="-1.4" width="0.7" height="0.95" rx="0.1" fill={DEEP} />
+      <Shadow rx={3.8} cx={0.5} />
+      <Tower x={-3.3} w={1.9} h={4.6} roof={2.2} color={color} />
+      <Gabled x={-1.4} w={3.6} d={2.6} h={2.3} roof={1.7} color={color} door windows={0} />
+      <rect x="1.05" y="-1.7" width="0.6" height="0.7" rx="0.08" fill={WINDOW} stroke="rgb(30 18 10 / 0.6)" strokeWidth="0.1" />
     </>
   );
 }
 
-/** A city with a second, gold-domed tower behind it. */
+/** A city with a tall gold-domed tower rising behind it. */
 function Metropolis({ color }: { color: string }) {
+  const gold = '#e9bd45';
   return (
-    <g transform="translate(-0.7 0)">
-      <ellipse cx="0.9" cy="0.5" rx="4.4" ry="1.2" fill="rgb(0 0 0 / 0.42)" />
-      <Face d="M4.1 -0.1 L5 -0.55 V-5.6 L4.1 -5.15 Z" color={color} shade={DEEP} />
-      <Face d="M2.4 -0.1 H4.1 V-5.15 H2.4 Z" color={color} />
-      <path d="M2.4 -5.15 Q3.25 -7.6 4.1 -5.15 Z" fill="#e8b93c" stroke={OUTLINE} strokeWidth="0.22" strokeLinejoin="round" />
-      <path d="M3.25 -6.85 V-7.9" stroke={OUTLINE} strokeWidth="0.22" />
-      <circle cx="3.25" cy="-8.05" r="0.3" fill="#e8b93c" stroke={OUTLINE} strokeWidth="0.15" />
-      <rect x="2.9" y="-4.2" width="0.7" height="0.95" rx="0.35" fill={DEEP} />
-      <path d="M2.4 -2.6 H4.1" stroke="#e8b93c" strokeWidth="0.35" />
-      <g transform="translate(-0.4 0)">
-        <City color={color} />
+    <g transform="translate(-0.5 0)">
+      <Shadow rx={4.6} cx={1} />
+      <g transform="translate(1.6 -1.3)">
+        <Tower x={0} w={2.1} h={6.6} roof={0} color={color} />
+        <path d="M-0.15 -6.5 Q1.6 -10.2 3.6 -6.95 Z" fill={gold} stroke={EDGE} strokeWidth="0.16" />
+        <path d="M0.6 -7.4 Q1.3 -8.9 2.1 -8.6" stroke="rgb(255 255 255 / 0.6)" strokeWidth="0.22" fill="none" strokeLinecap="round" />
+        <path d="M1.65 -9.1 V-10.4" stroke={EDGE} strokeWidth="0.2" />
+        <circle cx="1.65" cy="-10.55" r="0.32" fill={gold} stroke={EDGE} strokeWidth="0.12" />
+        <path d="M0 -4.6 H2.1 L2.1 -4.6 L3.1 -5.25" stroke={gold} strokeWidth="0.32" fill="none" />
       </g>
+      <City color={color} />
     </g>
   );
 }
 
 function House({ x, y, color, city, metro }: { x: number; y: number; color: string; city: boolean; metro?: boolean }) {
   return (
-    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1.3)`}>
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1.25)`}>
       <g className="el-drop">{metro ? <Metropolis color={color} /> : city ? <City color={color} /> : <Village color={color} />}</g>
     </g>
   );
 }
 
-/** A wooden plank between two board corners, with a visible thickness. */
+/** A wooden beam between two board corners, extruded so its side shows. */
 function Road({ a, b, color }: { a: number[]; b: number[]; color: string }) {
-  const [x1, y1] = shrink(a, b);
-  const [x2, y2] = shrink(b, a);
-  const line = (dy: number, stroke: string, width: number) => (
-    <line x1={x1} y1={y1 + dy} x2={x2} y2={y2 + dy} stroke={stroke} strokeWidth={width} pathLength={1} className="el-draw" />
-  );
+  const p1 = shrink(a, b);
+  const p2 = shrink(b, a);
+  const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
+  const [nx, ny] = [(-(p2[1] - p1[1]) / len) * 0.62, ((p2[0] - p1[0]) / len) * 0.62];
+  const top: P[] = [[p1[0] + nx, p1[1] + ny], [p2[0] + nx, p2[1] + ny], [p2[0] - nx, p2[1] - ny], [p1[0] - nx, p1[1] - ny]];
+  const t = 0.65;
+  const lower = top.map(([x, y]): P => [x, y + t]);
+  // The visible side runs along whichever long edge is nearer the viewer.
+  const front = ny >= 0 ? [top[0], top[1]] : [top[3], top[2]];
+  const side: P[] = [front[0], front[1], [front[1][0], front[1][1] + t], [front[0][0], front[0][1] + t]];
+  const ridge = ny >= 0 ? [top[3], top[2]] : [top[0], top[1]];
   return (
-    <g>
-      {line(1.1, 'rgb(0 0 0 / 0.35)', 2.8)}
-      {line(0.7, OUTLINE, 2.7)}
-      {line(0, OUTLINE, 2.7)}
-      {line(0.7, color, 2)}
-      {line(0.7, DEEP, 2)}
-      {line(0, color, 2)}
-      {line(-0.45, LIGHT, 0.45)}
+    <g className="el-drop">
+      <path d={path(lower.map(([x, y]): P => [x + 0.25, y + 0.35]))} fill="rgb(0 0 0 / 0.3)" />
+      <Side ps={lower} color={color} shade="rgb(0 0 0 / 0.45)" />
+      <Side ps={side} color={color} shade="rgb(0 0 0 / 0.38)" />
+      <Side ps={top} color={color} sheen />
+      <path d={`M${ridge[0][0].toFixed(2)} ${ridge[0][1].toFixed(2)} L${ridge[1][0].toFixed(2)} ${ridge[1][1].toFixed(2)}`} stroke="rgb(255 255 255 / 0.45)" strokeWidth="0.2" strokeLinecap="round" />
     </g>
   );
 }
@@ -388,7 +458,7 @@ function HarborPier({ from, to, type }: { from: [number, number]; to: [number, n
   const len = Math.hypot(dx, dy) || 1;
   const [ux, uy] = [dx / len, dy / len];
   const [nx, ny] = [-uy * 1.05, ux * 1.05];
-  const deck = len * 0.62;
+  const deck = len - 2.2;
   const end: [number, number] = [from[0] + ux * deck, from[1] + uy * deck];
   const corner = (p: [number, number], s: number) => `${(p[0] + nx * s).toFixed(2)},${(p[1] + ny * s).toFixed(2)}`;
   const planks = Array.from({ length: Math.max(2, Math.floor(deck / 0.9)) }, (_, i) => {
@@ -448,7 +518,7 @@ function BuildBurst({ x, y, color }: { x: number; y: number; color: string }) {
 
 type Pt = [number, number];
 
-function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly [number, number, number, number], fill: boolean) {
+function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly [number, number, number, number], fill: boolean, cover: boolean) {
   const [pt, pr, pb, pl] = padding;
   return useMemo(() => {
     const geo = geometryFor(tiles);
@@ -477,15 +547,16 @@ function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly
 
     let [bx0, by0, bx1, by1] = [Infinity, Infinity, -Infinity, -Infinity];
     tiles.forEach((t, h) => {
-      if (crop && t.terrain === 'sea') return;
+      if (crop && !cover && t.terrain === 'sea') return;
       for (const [x, y] of [...corners(h), ...corners(h, 0)]) {
         bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
       }
     });
-    const [t, r, b, l] = crop ? [pt, pr, pb, pl] : [1.5, 1.5, 1.5, 1.5];
+    // Cover: cut inside the jagged rim (half a hex on the sides, the zigzag on top and bottom) so only real tiles show.
+    const [t, r, b, l] = cover ? [-S * 0.5, -S * SQRT3_2, -S * 0.5, -S * SQRT3_2] : crop ? [pt, pr, pb, pl] : [1.5, 1.5, 1.5, 1.5];
     const box = { x: bx0 - l, y: by0 - t, w: bx1 - bx0 + l + r, h: by1 - by0 + t + b };
     return { geo, proj, vertexPos, centers, corners, poly, filler, box };
-  }, [tiles, iso, crop, pt, pr, pb, pl, fill]);
+  }, [tiles, iso, crop, pt, pr, pb, pl, fill, cover]);
 }
 
 function seaSide(geo: Geometry, tiles: Tile[], edge: number): number | undefined {
@@ -496,12 +567,12 @@ const DEFAULT_PADDING = [11, 7, 7, 7] as const;
 const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
 
 function BoardImpl({
-  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, focus = false,
+  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, cover = false, focus = false,
   highlight, selected, onPick, rolled, fx, lifting, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
-  const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill);
+  const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill, cover);
 
   const viewBox = useMemo(() => {
     if (!focus || !highlight) return fmtBox(box);
@@ -530,15 +601,17 @@ function BoardImpl({
   const terrain = useMemo(() => {
     const sea: ReactNode[] = [];
     const seaDecor: ReactNode[] = [];
-    const seaTile = (q: number, r: number, key: string, seed: number) => {
+    const seaTile = (q: number, r: number, key: string, seed: number, edge = false) => {
       const pal = PALETTE.sea;
+      const kind = edge ? 'fog' : 'sea';
       sea.push(
-        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-sea)`} stroke={pal.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
+        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-${kind})`} stroke={edge ? PALETTE.fog.light : pal.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
-      seaDecor.push(...decorations({ q, r, terrain: 'sea', number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
+      seaDecor.push(...decorations({ q, r, terrain: kind, number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
     };
-    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i));
+    // Beyond the map is the unexplored edge of the world.
+    filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i, true));
     tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
 
     const land: ReactNode[] = [];
@@ -601,12 +674,14 @@ function BoardImpl({
     return [mx + (cx - mx) * 0.3, my + (cy - my) * 0.3 + 1];
   };
 
+  // The pier starts at the harbor's single village corner and runs out to sea.
   const harbors = state.harbors.map((hb) => {
     const sea = seaSide(geo, tiles, hb.edge);
-    const mid = edgeMid(hb.edge);
-    const [cx, cy] = sea !== undefined ? centers[sea] : mid;
-    const sign: Pt = [mid[0] + (cx - mid[0]) * 0.66, mid[1] + (cy - mid[1]) * 0.66];
-    return <HarborPier key={`h${hb.edge}`} from={mid} to={sign} type={hb.type} />;
+    const corner = geo.edges[hb.edge].v.find((v) => isVillageCorner(geo.vertices[v])) ?? geo.edges[hb.edge].v[0];
+    const from = vertexPos[corner];
+    const [cx, cy] = sea !== undefined ? centers[sea] : edgeMid(hb.edge);
+    const sign: Pt = [from[0] + (cx - from[0]) * 0.72, from[1] + (cy - from[1]) * 0.72];
+    return <HarborPier key={`h${hb.edge}`} from={from} to={sign} type={hb.type} />;
   });
 
   const roads: ReactNode[] = [];
@@ -640,7 +715,7 @@ function BoardImpl({
   const isSel = (kind: PickKind, id: number) => selected?.kind === kind && selected.id === id;
 
   return (
-    <svg viewBox={viewBox} className={className} preserveAspectRatio="xMidYMid meet" role="img">
+    <svg viewBox={viewBox} className={className} preserveAspectRatio={cover ? "xMidYMid slice" : "xMidYMid meet"} role="img">
       <defs>
         {(Object.keys(PALETTE) as Terrain[]).map((t) => (
           <linearGradient key={t} id={`${uid}-${t}`} x1="0" y1="0" x2="0.4" y2="1">
@@ -648,6 +723,10 @@ function BoardImpl({
             <stop offset="1" stopColor={PALETTE[t].top} />
           </linearGradient>
         ))}
+        <linearGradient id="el-sheen" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.3" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
         {terrain.clips}
       </defs>
       {terrain.sea}

@@ -275,9 +275,16 @@ function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, sh
   return geo.vertices[v].edges.some((e) => e !== except && view.routes[e]?.seat === seat && view.routes[e].ship === ship);
 }
 
+/**
+ * Villages only go on every other corner (the top corner of a hex and the two lower side corners),
+ * so any two villages are an even number of roads apart and each harbor has exactly one usable corner.
+ */
+export const isVillageCorner = (vertex: { y: number }) => ((vertex.y % 3) + 3) % 3 === 1;
+
 export function canPlaceSettlement(view: BoardView, seat: number, v: number, initial: boolean): boolean {
   const geo = geometryFor(view.tiles);
   const vertex = geo.vertices[v];
+  if (vertex && !isVillageCorner(vertex)) return false;
   // Fog may hide land, so a corner touching fog counts.
   if (!vertex || view.buildings[v] || vertex.hexes.every((h) => isSea(view.tiles[h]))) return false;
   if (vertex.neighbours.some((n) => view.buildings[n])) return false;
