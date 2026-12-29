@@ -18,12 +18,13 @@ const root = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // Content-Security-Policy for production builds (dev needs inline scripts for HMR).
 // gstatic hosts the Google Cast SDKs; https:/wss: covers the PeerJS signaling server.
+// The phone may hit LNA_PROBE_URL (src/phone/localNetwork.ts) to trigger Chrome's local network prompt.
 const cspPolicy = (isTv: boolean) =>
   [
     "default-src 'self'",
     "script-src 'self' https://www.gstatic.com",
     // The Cast receiver talks to the Chromecast platform over ws://localhost:8008.
-    `connect-src 'self' https: wss:${isTv ? ' ws://localhost:8008' : ''}`,
+    `connect-src 'self' https: wss:${isTv ? ' ws://localhost:8008' : ' http://10.255.255.254'}`,
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline'",

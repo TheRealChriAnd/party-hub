@@ -1,4 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Crown, Sparkles, TriangleAlert, WifiOff } from 'lucide-react';
 import { playerColor } from './colors';
 import { useT } from './i18n';
 import type { PlayerInfo } from './protocol';
@@ -18,19 +19,44 @@ export function secondsLeft(endsAt: number, now: number): number {
   return Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
 
+export function Logo({ className = '' }: { className?: string }) {
+  const t = useT(STRINGS);
+  return (
+    <div className={`inline-flex items-center gap-[0.5em] font-semibold tracking-tight ${className}`}>
+      <span className="grid size-[1.6em] place-items-center rounded-[0.45em] bg-accent text-ink shadow-[0_8px_24px_-8px_rgb(251_191_36/0.6)]">
+        <Sparkles className="size-[0.95em]" strokeWidth={2.25} />
+      </span>
+      {t.appName}
+    </div>
+  );
+}
+
+const CHIP_SIZES = {
+  sm: 'gap-1.5 py-1 pl-1 pr-2.5 text-sm',
+  md: 'gap-2 py-1 pl-1 pr-3 text-base',
+  lg: 'gap-[0.6em] py-[0.35em] pl-[0.35em] pr-[0.9em] text-2xl',
+};
+const DOT_SIZES = { sm: 'size-5 text-[0.65rem]', md: 'size-6 text-xs', lg: 'size-[1.5em] text-[0.6em]' };
+
 export function PlayerChip({ player, size = 'md', onClick }: { player: PlayerInfo; size?: 'sm' | 'md' | 'lg'; onClick?: () => void }) {
-  const sizes = { sm: 'text-sm px-2 py-0.5', md: 'text-base px-3 py-1', lg: 'text-2xl px-5 py-2' };
   const t = useT(STRINGS);
   const Tag = onClick ? 'button' : 'span';
+  const color = playerColor(player.colorIdx);
   return (
     <Tag
       onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded-full font-bold text-white shadow ${sizes[size]} ${player.connected ? '' : 'opacity-40'}`}
-      style={{ backgroundColor: playerColor(player.colorIdx) }}
+      className={`animate-enter-scale inline-flex items-center rounded-full border border-white/10 bg-white/[0.06] font-medium text-zinc-100 transition-opacity ${CHIP_SIZES[size]} ${player.connected ? '' : 'opacity-45'}`}
     >
-      {player.isVip && <span title="VIP">👑</span>}
+      <span
+        className={`grid shrink-0 place-items-center rounded-full font-bold text-ink ${DOT_SIZES[size]}`}
+        style={{ backgroundColor: color }}
+        aria-hidden
+      >
+        {player.name.slice(0, 1).toUpperCase()}
+      </span>
       {player.name}
-      {!player.connected && <span title={t.offline}>📵</span>}
+      {player.isVip && <Crown className="size-[0.9em] text-accent" aria-label="VIP" />}
+      {!player.connected && <WifiOff className="size-[0.85em] text-white/60" aria-label={t.offline} />}
     </Tag>
   );
 }
@@ -55,10 +81,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 function ErrorScreen() {
   const t = useT(STRINGS);
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-      <div className="text-5xl">😵</div>
-      <div className="text-2xl font-bold">{t.errorTitle}</div>
-      <button className="rounded-xl bg-yellow-300 px-6 py-3 text-xl font-bold text-indigo-950" onClick={() => location.reload()}>
+    <div className="animate-enter flex h-full flex-col items-center justify-center gap-5 p-6 text-center">
+      <TriangleAlert className="size-10 text-accent" strokeWidth={1.75} />
+      <div className="text-2xl font-semibold tracking-tight">{t.errorTitle}</div>
+      <button className="btn btn-primary px-6 py-3 text-lg" onClick={() => location.reload()}>
         {t.reload}
       </button>
     </div>

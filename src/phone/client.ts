@@ -104,6 +104,14 @@ export class GameClient {
     this.connect();
   }
 
+  /** Starts a fresh connection attempt right away, e.g. after the user allowed local network access. */
+  retryNow(): void {
+    if (!this.session || this.state.status === 'connected') return;
+    this.retries = 0;
+    this.set({ error: null });
+    this.connect();
+  }
+
   /** Tells the TV we're leaving for good, so the same phone can rejoin later with a new name. */
   leave(): void {
     this.send({ type: 'LEAVE_ROOM' });

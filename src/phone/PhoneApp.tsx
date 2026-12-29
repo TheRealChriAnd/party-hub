@@ -1,13 +1,15 @@
-import { Suspense, useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { ArrowRight, Cast, Check, Crown, LoaderCircle, LogOut, Menu, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
 import { detectLang, isLang, LANG_LABELS, LANGS, LangContext, useLang, useT, type Lang } from '../core/i18n';
 import { normalizeRoomCode, sanitizeName } from '../core/ids';
 import { MAX_NAME_LENGTH } from '../core/protocol';
 import { STRINGS } from '../core/strings';
-import { ErrorBoundary, PlayerChip } from '../core/ui';
+import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
 import { GAMES, getGame } from '../games/registry';
 import { GameClient, LAST_ROOM_KEY, loadSession, type ClientError } from './client';
 import { getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
+import { requestLocalNetworkAccess } from './localNetwork';
 
 const client = new GameClient();
 const NAME_KEY = 'partyhub.name';
@@ -56,7 +58,7 @@ export function PhoneApp() {
 
   return (
     <LangContext.Provider value={lang}>
-      <div className="mx-auto flex min-h-full max-w-md flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex min-h-full max-w-md flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <ErrorBoundary>{inRoom ? <Room /> : <JoinScreen onPickLang={pickLang} />}</ErrorBoundary>
         <StatusBanners />
       </div>
@@ -72,13 +74,18 @@ function StatusBanners() {
   return (
     <>
       {state.status === 'reconnecting' && (
-        <div className="fixed inset-x-0 top-0 flex items-center justify-between gap-2 bg-orange-500 px-4 py-2 text-sm font-bold">
-          <span>{t.reconnecting}</span>
-          <button className="rounded bg-black/20 px-2 py-1" onClick={() => client.leave()}>{t.leave}</button>
+        <div className="animate-enter fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-accent/25 bg-zinc-900/90 py-2 pr-2 pl-4 text-sm shadow-2xl backdrop-blur-xl">
+          <span className="animate-breathe size-2 shrink-0 rounded-full bg-accent" />
+          <span className="flex-1">{t.reconnecting}</span>
+          <button className="btn btn-secondary px-3 py-1.5 text-sm" onClick={() => client.leave()}>{t.leave}</button>
         </div>
       )}
       {state.notice && (
-        <div className="fixed inset-x-4 bottom-6 rounded-xl bg-yellow-300 p-3 text-center font-bold text-indigo-950 shadow-xl">
+        <div
+          key={state.notice.code}
+          role="status"
+          className="animate-enter fixed inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-20 mx-auto max-w-md rounded-2xl bg-zinc-100 p-3.5 text-center font-medium text-ink shadow-2xl"
+        >
           {t.notice(state.notice, game?.text[lang].title ?? '')}
         </div>
       )}
@@ -88,16 +95,26 @@ function StatusBanners() {
 
 function LangPicker({ value, onPick }: { value: Lang; onPick: (l: Lang) => void }) {
   return (
-    <div className="flex justify-center gap-2">
+    <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-1">
       {LANGS.map((l) => (
         <button
           key={l}
           onClick={() => onPick(l)}
-          className={`rounded-full px-3 py-1 text-sm font-bold ${l === value ? 'bg-white text-indigo-950' : 'bg-white/10'}`}
+          aria-pressed={l === value}
+          className={`rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-300 ${l === value ? 'bg-zinc-100 text-ink shadow' : 'text-white/55 hover:text-white'}`}
         >
           {LANG_LABELS[l]}
         </button>
       ))}
+    </div>
+  );
+}
+
+function Alert({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="animate-enter flex gap-2.5 rounded-xl border border-bad/25 bg-bad/[0.08] p-3 text-sm leading-relaxed text-rose-200">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-bad" />
+      <span>{children}</span>
     </div>
   );
 }
@@ -112,6 +129,7 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
     ),
   );
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
+  const [askingLna, setAskingLna] = useState(false);
   const cast = useSyncExternalStore(subscribeCast, getCastSnapshot);
   const [castRoom, setCastRoom] = useState(cast.roomCode);
   if (cast.roomCode !== castRoom) {
@@ -131,47 +149,35 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
     localStorage.setItem(NAME_KEY, clean);
     keepScreenOn(); // inside the tap, so the video fallback is allowed to start
     client.join(room, clean);
+    // Runs alongside the join; once allowed, reconnect at once instead of waiting for the failed attempt to time out.
+    void requestLocalNetworkAccess(() => setAskingLna(true)).then((result) => {
+      setAskingLna(false);
+      if (result === 'granted') client.retryNow();
+    });
   };
 
   return (
-    <div className="flex flex-1 flex-col justify-center gap-6">
-      <div className="text-center">
-        <div className="text-6xl">🎉</div>
-        <h1 className="mt-2 text-4xl font-black text-yellow-300">{t.appName}</h1>
-        <p className="mt-1 text-white/70">{t.tagline}</p>
-      </div>
+    <div className="flex flex-1 flex-col justify-center gap-8 py-4">
+      <header className="animate-enter flex flex-col items-center gap-3 text-center">
+        <Logo className="text-3xl" />
+        <p className="max-w-xs text-[0.95rem] text-white/55">{t.tagline}</p>
+      </header>
 
-      {cast.state !== 'unsupported' && (
-        <div className="flex flex-col gap-2">
-          <button
-            onClick={requestCast}
-            disabled={cast.state === 'loading'}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-white/15 py-3 text-lg font-bold"
-          >
-            📺 {cast.state === 'connected' ? t.castConnected : cast.state === 'connecting' ? t.castConnecting : t.cast}
-          </button>
-          {cast.error && (
-            <div role="alert" className="text-center text-sm font-semibold text-red-300">
-              {cast.error === 'no-receiver' ? t.castNoReceiver : t.castFailed}
-            </div>
-          )}
-        </div>
-      )}
-
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-3xl bg-white/10 p-5">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-white/70">{t.roomCodeLabel}</span>
+      <form onSubmit={submit} className="card animate-enter flex flex-col gap-5 p-5" style={{ animationDelay: '80ms' }}>
+        <label className="flex flex-col gap-2">
+          <span className="eyebrow">{t.roomCodeLabel}</span>
           <input
             value={room}
             onChange={(e) => setRoom(normalizeRoomCode(e.target.value))}
             placeholder="ABCD"
             autoCapitalize="characters"
             autoComplete="off"
-            className="rounded-xl bg-white px-4 py-3 text-center text-3xl font-black tracking-[0.4em] text-indigo-950 uppercase"
+            spellCheck={false}
+            className="field py-3.5 pl-[0.5em] text-center text-3xl font-semibold tracking-[0.5em] uppercase"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-white/70">{t.nameLabel}</span>
+        <label className="flex flex-col gap-2">
+          <span className="eyebrow">{t.nameLabel}</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value.slice(0, MAX_NAME_LENGTH))}
@@ -179,18 +185,29 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
             maxLength={MAX_NAME_LENGTH}
             autoComplete="nickname"
             onFocus={(e) => e.target.select()}
-            className="rounded-xl bg-white px-4 py-3 text-2xl font-bold text-indigo-950"
+            className="field px-4 py-3.5 text-xl font-medium"
           />
         </label>
-        <button type="submit" disabled={!valid || busy} className="rounded-2xl bg-yellow-300 py-4 text-2xl font-black text-indigo-950 shadow-lg">
-          {busy ? t.connecting : t.join}
+        <button type="submit" disabled={!valid || busy} className="btn btn-primary w-full py-4 text-lg">
+          {busy ? <><LoaderCircle className="size-5 animate-spin" /> {t.connecting}</> : <>{t.join} <ArrowRight className="size-5" /></>}
         </button>
-        {state.status === 'error' && state.error && (
-          <div role="alert" className="text-center font-semibold text-red-300">{errorText(t, state.error)}</div>
-        )}
+        {askingLna && <p className="animate-enter text-center text-sm leading-relaxed text-accent-soft">{t.lnaAsking}</p>}
+        {state.status === 'error' && state.error && <Alert>{errorText(t, state.error)}</Alert>}
       </form>
 
-      <LangPicker value={lang} onPick={onPickLang} />
+      {cast.state !== 'unsupported' && (
+        <div className="animate-enter flex flex-col gap-3" style={{ animationDelay: '160ms' }}>
+          <button onClick={requestCast} disabled={cast.state === 'loading'} className="btn btn-secondary w-full py-3.5">
+            {cast.state === 'connected' ? <Check className="size-5 text-good" /> : cast.state === 'connecting' ? <LoaderCircle className="size-5 animate-spin" /> : <Cast className="size-5" />}
+            {cast.state === 'connected' ? t.castConnected : cast.state === 'connecting' ? t.castConnecting : t.cast}
+          </button>
+          {cast.error && <Alert>{cast.error === 'no-receiver' ? t.castNoReceiver : t.castFailed}</Alert>}
+        </div>
+      )}
+
+      <div className="animate-enter flex justify-center" style={{ animationDelay: '240ms' }}>
+        <LangPicker value={lang} onPick={onPickLang} />
+      </div>
     </div>
   );
 }
@@ -204,42 +221,51 @@ function Room() {
   const game = getGame(lobby.activeGameId);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  if (!me) return <div className="flex flex-1 items-center justify-center text-white/70">{t.connecting}</div>;
+  if (!me) return <div className="flex flex-1 items-center justify-center text-white/55">{t.connecting}</div>;
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <header className="flex items-center justify-between">
+    <div className="flex flex-1 flex-col gap-5">
+      <header className="flex items-center justify-between gap-3">
         <PlayerChip player={me} />
-        <div className="flex items-center gap-2 text-sm text-white/70">
-          <span>{t.room} <b className="tracking-widest text-white">{lobby.roomCode}</b></span>
-          <button className="rounded-lg bg-white/10 px-2 py-1 text-lg" onClick={() => setMenuOpen(!menuOpen)} aria-label={t.menu}>☰</button>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-white/55">
+            {t.room} <b className="ml-1 font-semibold tracking-[0.2em] text-zinc-100">{lobby.roomCode}</b>
+          </span>
+          <button
+            className="btn btn-secondary size-9 rounded-full"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label={t.menu}
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+          </button>
         </div>
       </header>
 
       {menuOpen && (
-        <div className="flex flex-col gap-2 rounded-2xl bg-black/30 p-3">
+        <div className="card animate-enter flex flex-col gap-1 p-1.5">
           {me.isVip && game && (
             <button
-              className="rounded-xl bg-red-500 py-2 font-bold"
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-left font-medium text-rose-300 transition-colors hover:bg-white/5"
               onClick={() => {
                 if (confirm(t.endGameConfirm(game.text[lang].title))) client.send({ type: 'END_GAME' });
                 setMenuOpen(false);
               }}
             >
-              {t.endGame}
+              <Square className="size-4" /> {t.endGame}
             </button>
           )}
           <button
-            className="rounded-xl bg-white/15 py-2 font-bold"
+            className="flex items-center gap-3 rounded-xl px-3 py-3 text-left font-medium transition-colors hover:bg-white/5"
             onClick={() => confirm(t.leaveConfirm) && client.leave()}
           >
-            {t.leaveRoom}
+            <LogOut className="size-4 text-white/60" /> {t.leaveRoom}
           </button>
         </div>
       )}
 
       {game ? (
-        <Suspense fallback={<div className="flex flex-1 items-center justify-center">{t.loading}</div>}>
+        <Suspense fallback={<div className="flex flex-1 items-center justify-center text-white/55">{t.loading}</div>}>
           <div className="flex flex-1 flex-col">
             {state.game != null && (
               <game.PhoneView
@@ -272,11 +298,13 @@ function LobbyMenu() {
 
   if (!me.isVip) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <div className="text-5xl">📺</div>
-        <div className="text-2xl font-bold">{t.youreIn}</div>
-        <div className="text-white/70">{t.watchTv(vip?.name ?? 'VIP')}</div>
-        <div className="flex flex-wrap justify-center gap-2">
+      <div className="animate-enter flex flex-1 flex-col items-center justify-center gap-5 text-center">
+        <div className="grid size-20 place-items-center rounded-full border border-white/10 bg-white/[0.04]">
+          <Tv className="animate-breathe size-8 text-accent" strokeWidth={1.75} />
+        </div>
+        <div className="text-3xl font-semibold tracking-tight">{t.youreIn}</div>
+        <div className="text-white/55">{t.watchTv(vip?.name ?? 'VIP')}</div>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
           {lobby.players.map((p) => <PlayerChip key={p.id} player={p} size="sm" />)}
         </div>
       </div>
@@ -284,26 +312,40 @@ function LobbyMenu() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="text-center text-lg">{t.youAreVip}</div>
-      {GAMES.map((g) => (
-        <button
-          key={g.id}
-          onClick={() => client.send({ type: 'SELECT_GAME', gameId: g.id })}
-          className={`rounded-2xl p-4 text-left ${g.id === lobby.selectedGameId ? 'bg-yellow-300 text-indigo-950' : 'bg-white/10'}`}
-        >
-          <div className="text-xl font-black">{g.emoji} {g.text[lang].title}</div>
-          <div className="text-sm opacity-80">{g.text[lang].description}</div>
-          <div className="mt-1 text-xs font-semibold opacity-70">{t.playerRange(g.minPlayers, g.maxPlayers)}</div>
-        </button>
-      ))}
+    <div className="animate-enter flex flex-1 flex-col gap-4">
+      <div className="flex items-center gap-2 text-sm font-medium text-white/60">
+        <Crown className="size-4 text-accent" /> {t.youAreVip}
+      </div>
+      {GAMES.map((g) => {
+        const active = g.id === lobby.selectedGameId;
+        const Icon = g.icon;
+        return (
+          <button
+            key={g.id}
+            onClick={() => client.send({ type: 'SELECT_GAME', gameId: g.id })}
+            aria-pressed={active}
+            className={`flex items-start gap-4 rounded-2xl border p-4 text-left transition-all duration-300 ${
+              active ? 'border-accent/50 bg-accent/[0.07]' : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+            }`}
+          >
+            <span className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors duration-300 ${active ? 'bg-accent text-ink' : 'bg-white/[0.06] text-white/80'}`}>
+              <Icon className="size-5" />
+            </span>
+            <span className="flex flex-col gap-1">
+              <span className="text-lg font-semibold tracking-tight">{g.text[lang].title}</span>
+              <span className="text-sm leading-snug text-white/55">{g.text[lang].description}</span>
+              <span className="text-xs font-medium text-white/40">{t.playerRange(g.minPlayers, g.maxPlayers)}</span>
+            </span>
+          </button>
+        );
+      })}
 
-      <div className="flex flex-col gap-2 rounded-2xl bg-black/20 p-3">
-        <div className="text-sm font-semibold text-white/70">{t.language}</div>
-        <LangPicker value={lobby.lang} onPick={(l) => client.send({ type: 'SET_LANG', lang: l })} />
+      <div className="card flex flex-col gap-3 p-4">
+        <div className="eyebrow">{t.language}</div>
+        <div><LangPicker value={lobby.lang} onPick={(l) => client.send({ type: 'SET_LANG', lang: l })} /></div>
         {lobby.players.length > 1 && (
           <>
-            <div className="mt-2 text-sm text-white/70">{t.kickHint}</div>
+            <div className="mt-2 text-sm text-white/55">{t.kickHint}</div>
             <div className="flex flex-wrap gap-2">
               {lobby.players.filter((p) => p.id !== me.id).map((p) => (
                 <PlayerChip
@@ -318,16 +360,16 @@ function LobbyMenu() {
         )}
       </div>
 
-      <div className="mt-auto flex flex-col gap-2">
+      <div className="mt-auto flex flex-col gap-2 pt-2">
         {selected && connected < selected.minPlayers && (
-          <div className="text-center text-sm text-white/70">{t.waitingForMore(connected, selected.minPlayers)}</div>
+          <div className="text-center text-sm text-white/55">{t.waitingForMore(connected, selected.minPlayers)}</div>
         )}
         <button
           disabled={!selected || connected < selected.minPlayers}
           onClick={() => selected && client.send({ type: 'START_GAME', gameId: selected.id })}
-          className="rounded-2xl bg-green-500 py-4 text-2xl font-black shadow-lg"
+          className="btn btn-primary w-full py-4 text-lg"
         >
-          {t.start(selected?.text[lang].title ?? '')}
+          <Play className="size-5 fill-current" /> {t.start(selected?.text[lang].title ?? '')}
         </button>
       </div>
     </div>

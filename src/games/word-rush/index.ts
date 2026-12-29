@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { MessagesSquare } from 'lucide-react';
 import type { GameModule } from '../types';
 import { STRINGS } from './strings';
 
@@ -8,7 +9,7 @@ const wordRush: GameModule = {
     en: { title: STRINGS.en.title, description: STRINGS.en.description },
     sv: { title: STRINGS.sv.title, description: STRINGS.sv.description },
   },
-  emoji: '🗣️',
+  icon: MessagesSquare,
   minPlayers: 2,
   maxPlayers: 16,
   loadHost: async (lang) => {

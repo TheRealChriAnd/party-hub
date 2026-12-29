@@ -44,7 +44,8 @@ export interface PhoneGameProps<Pub = any, Priv = any> {
 export interface GameModule {
   id: string;
   text: Dictionary<{ title: string; description: string }>;
-  emoji: string;
+  /** Line icon shown on the game card (e.g. from lucide-react). */
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   minPlayers: number;
   maxPlayers: number;
   /** Lazily loaded so word lists etc. are only downloaded when the game is played, in the room's language. */

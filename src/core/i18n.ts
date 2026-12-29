@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 
 export type Lang = 'en' | 'sv';
 export const LANGS: readonly Lang[] = ['en', 'sv'];
-export const LANG_LABELS: Record<Lang, string> = { en: '🇬🇧 English', sv: '🇸🇪 Svenska' };
+export const LANG_LABELS: Record<Lang, string> = { en: 'English', sv: 'Svenska' };
 
 /** A set of strings in every supported language. Use `typeof en` as the shape so no language can miss a key. */
 export type Dictionary<T> = Record<Lang, T>;

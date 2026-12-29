@@ -70,7 +70,7 @@ computer and choose **⋮ → Cast… → Cast tab**.
      10 seconds. Restarting from the menu is often not enough.
    - Leave **Supports casting to audio-only devices** unchecked in the app settings; the game
      needs a screen.
-5. Open the site in Chrome on Android or desktop and tap **📺 Cast to TV**. When you cast,
+5. Open the site in Chrome on Android or desktop and tap **Cast to TV**. When you cast,
    the room code is filled in automatically on your phone. If no Chromecast can start the app
    (different Wi-Fi, or the device isn't registered or restarted yet), the phone says so.
 
@@ -106,9 +106,10 @@ src/games/<game-id>/  One folder per game (plugin)
   On iOS, or where the wake lock isn't available, it also plays a tiny muted looping video.
   That video must start inside a tap, so after an automatic reconnect it starts on the next tap.
 - **Phone stuck on "Found the room but couldn't link up with the TV":** newer Chrome versions
-  ask for permission to reach devices on the local network. If it was denied, the phone can't
-  connect to the TV over Wi-Fi (mobile data still works). Allow it under *Site settings →
-  Local network access* in Chrome, or in Android's app permissions for the browser.
+  ask for permission to reach devices on the local network. The phone asks for this right
+  away when you tap **Join** – tap **Allow** and it reconnects immediately. If it was denied,
+  the phone can't connect to the TV over Wi-Fi (mobile data still works). Allow it under
+  *Site settings → Local network access* in Chrome, or in Android's app permissions for the browser.
 - **Chromecast:** `/tv/?receiver=1` (or a Chromecast user agent) starts the CAF receiver
   without a media player. The casting phone asks for the room code over the
   `urn:x-cast:se.partyhub.room` channel.

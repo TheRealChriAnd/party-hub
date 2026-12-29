@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { Crown, LoaderCircle, TriangleAlert, Users, Volume2 } from 'lucide-react';
 import { detectLang, isLang, LangContext, useT, type Lang } from '../core/i18n';
 import { displayUrl, phoneUrl } from '../core/urls';
 import { isAudioBlocked, unlockAudio } from '../core/sound';
 import { STRINGS } from '../core/strings';
-import { ErrorBoundary, PlayerChip } from '../core/ui';
+import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
 import { GAMES } from '../games/registry';
 import { announceRoomCode, isCastReceiver, startCastReceiver } from './castReceiver';
 import type { EngineSnapshot, HostEngine } from './engine';
@@ -47,16 +48,23 @@ export function TVApp() {
 }
 
 function Centered({ children }: { children: ReactNode }) {
-  return <div className="flex h-full items-center justify-center p-10 text-center">{children}</div>;
+  return <div className="animate-enter flex h-full flex-col items-center justify-center gap-8 p-10 text-center">{children}</div>;
 }
 
 function Starting({ failed }: { failed: boolean }) {
   const t = useT(STRINGS);
   return (
     <Centered>
-      {failed
-        ? <div className="text-4xl text-red-300">⚠️ {t.serverUnreachable}</div>
-        : <div className="animate-pulse text-5xl font-bold">{t.starting}</div>}
+      <Logo className="text-5xl" />
+      {failed ? (
+        <div className="flex max-w-3xl items-center gap-4 text-3xl text-rose-200">
+          <TriangleAlert className="size-10 shrink-0 text-bad" /> {t.serverUnreachable}
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 text-2xl text-white/50">
+          <LoaderCircle className="size-7 animate-spin" /> {t.starting}
+        </div>
+      )}
     </Centered>
   );
 }
@@ -68,13 +76,13 @@ function AudioUnlock() {
   if (!blocked) return null;
   return (
     <button
-      className="fixed top-4 right-4 rounded-xl bg-yellow-300 px-4 py-2 text-lg font-bold text-indigo-950 shadow-lg"
+      className="btn btn-secondary animate-enter fixed top-5 right-5 z-10 px-4 py-2 text-lg backdrop-blur-xl"
       onClick={() => {
         unlockAudio();
         setBlocked(false);
       }}
     >
-      {t.clickForSound}
+      <Volume2 className="size-5" /> {t.clickForSound}
     </button>
   );
 }
@@ -101,11 +109,21 @@ function GameScreen({ lobby, game, gameModule }: EngineSnapshot & { gameModule: 
   const View = gameModule.TVView;
   return (
     <div className="relative h-full">
-      <Suspense fallback={<Centered><div className="text-4xl">{t.loadingGame(gameModule.text[lobby.lang].title)}</div></Centered>}>
+      <Suspense
+        fallback={(
+          <Centered>
+            <div className="flex items-center gap-3 text-3xl text-white/60">
+              <LoaderCircle className="size-8 animate-spin" /> {t.loadingGame(gameModule.text[lobby.lang].title)}
+            </div>
+          </Centered>
+        )}
+      >
         <View state={game} lobby={lobby} />
       </Suspense>
-      <div className="fixed bottom-3 left-4 rounded-xl bg-black/40 px-4 py-2 text-xl">
-        {t.join}: <b>{displayUrl()}</b> · {t.code} <b className="tracking-widest text-yellow-300">{lobby.roomCode}</b>
+      <div className="fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-black/40 px-5 py-2 text-lg text-white/55 backdrop-blur-xl">
+        <span>{t.join}: <b className="font-semibold text-zinc-100">{displayUrl()}</b></span>
+        <span className="h-4 w-px bg-white/15" />
+        <span>{t.code} <b className="font-semibold tracking-[0.25em] text-accent">{lobby.roomCode}</b></span>
       </div>
     </div>
   );
@@ -117,52 +135,74 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
   const connected = lobby.players.filter((p) => p.connected);
 
   return (
-    <div className="flex h-full gap-10 p-10">
-      <div className="flex w-2/5 flex-col items-center justify-center gap-6 rounded-[2.5rem] bg-white/10 p-8 text-center shadow-2xl">
-        <h1 className="text-5xl font-black tracking-tight text-yellow-300">🎉 {t.appName}</h1>
-        <div className="text-2xl">{t.goTo[0]} <b>{displayUrl()}</b> {t.goTo[1]}</div>
-        <div className="rounded-3xl bg-white p-4">
-          <QRCodeSVG value={phoneUrl(lobby.roomCode)} size={256} style={{ width: '14rem', height: '14rem' }} />
+    <div className="flex h-full gap-10 p-12">
+      <aside className="card animate-enter-scale flex w-[38%] flex-col items-center justify-center gap-7 rounded-[2rem] p-10 text-center">
+        <div className="text-2xl leading-snug text-white/60">
+          {t.goTo[0]} <b className="font-semibold text-zinc-100">{displayUrl()}</b> {t.goTo[1]}
         </div>
-        <div className="text-xl text-white/80">{t.orEnterCode}</div>
-        <div className="text-8xl font-black tracking-[0.3em] text-yellow-300">{lobby.roomCode}</div>
-      </div>
+        <div className="rounded-[1.75rem] bg-white p-4 shadow-[0_30px_80px_-30px_rgb(251_191_36/0.45)]">
+          <QRCodeSVG value={phoneUrl(lobby.roomCode)} size={256} bgColor="#ffffff" fgColor="#0a0a0b" style={{ width: '14rem', height: '14rem' }} />
+        </div>
+        <div className="text-lg text-white/45">{t.orEnterCode}</div>
+        <div className="flex gap-3" aria-label={lobby.roomCode}>
+          {lobby.roomCode.split('').map((ch, i) => (
+            <span
+              key={i}
+              className="animate-enter grid h-[6.5rem] w-[5.25rem] place-items-center rounded-2xl border border-white/10 bg-white/[0.04] text-7xl font-semibold text-accent"
+              style={{ animationDelay: `${150 + i * 70}ms` }}
+            >
+              {ch}
+            </span>
+          ))}
+        </div>
+      </aside>
 
-      <div className="flex flex-1 flex-col gap-6">
-        <h2 className="text-3xl font-bold">{t.chooseGame}</h2>
-        <div className="grid grid-cols-2 gap-5">
-          {GAMES.map((g) => {
-            const selected = g.id === lobby.selectedGameId;
-            return (
-              <div
-                key={g.id}
-                className={`rounded-3xl p-6 transition-all ${selected ? 'scale-105 bg-yellow-300 text-indigo-950 shadow-2xl' : 'bg-white/10'}`}
-              >
-                <div className="text-6xl">{g.emoji}</div>
-                <div className="mt-2 text-3xl font-black">{g.text[lobby.lang].title}</div>
-                <div className="mt-1 text-lg opacity-80">{g.text[lobby.lang].description}</div>
-                <div className="mt-2 text-base font-semibold opacity-70">{t.playerRange(g.minPlayers, g.maxPlayers)}</div>
-              </div>
-            );
-          })}
-          <div className="flex items-center justify-center rounded-3xl border-4 border-dashed border-white/20 p-6 text-2xl text-white/40">
-            {t.moreGames}
+      <main className="flex flex-1 flex-col gap-10">
+        <header className="animate-enter"><Logo className="text-3xl" /></header>
+
+        <section className="animate-enter" style={{ animationDelay: '100ms' }}>
+          <h2 className="eyebrow mb-4 text-base">{t.chooseGame}</h2>
+          <div className="grid grid-cols-2 gap-5">
+            {GAMES.map((g) => {
+              const selected = g.id === lobby.selectedGameId;
+              const Icon = g.icon;
+              return (
+                <div
+                  key={g.id}
+                  className={`flex flex-col gap-3 rounded-[1.75rem] border p-7 transition-all duration-500 ${
+                    selected ? 'border-accent/50 bg-accent/[0.07] shadow-[0_30px_80px_-40px_rgb(251_191_36/0.5)]' : 'border-white/[0.08] bg-white/[0.03]'
+                  }`}
+                >
+                  <span className={`grid size-16 place-items-center rounded-2xl transition-colors duration-500 ${selected ? 'bg-accent text-ink' : 'bg-white/[0.06]'}`}>
+                    <Icon className="size-8" strokeWidth={1.75} />
+                  </span>
+                  <div className="text-3xl font-semibold tracking-tight">{g.text[lobby.lang].title}</div>
+                  <div className="text-lg leading-snug text-white/55">{g.text[lobby.lang].description}</div>
+                  <div className="flex items-center gap-2 text-base text-white/40">
+                    <Users className="size-5" /> {t.playerRange(g.minPlayers, g.maxPlayers)}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="grid place-items-center rounded-[1.75rem] border border-dashed border-white/10 p-7 text-xl text-white/30">
+              {t.moreGames}
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div className="mt-auto">
-          <h2 className="mb-3 text-2xl font-bold">{t.playersCount(connected.length)}</h2>
+        <section className="animate-enter mt-auto" style={{ animationDelay: '200ms' }}>
+          <h2 className="eyebrow mb-4 text-base">{t.playersCount(connected.length)}</h2>
           <div className="flex min-h-14 flex-wrap gap-3">
             {lobby.players.map((p) => <PlayerChip key={p.id} player={p} size="lg" />)}
-            {lobby.players.length === 0 && <div className="animate-pulse text-2xl text-white/60">{t.waitingForPlayers}</div>}
+            {lobby.players.length === 0 && <div className="animate-breathe text-2xl text-white/45">{t.waitingForPlayers}</div>}
           </div>
           {vip && (
-            <div className="mt-4 text-2xl text-white/80">
-              👑 <b>{vip.name}</b> {t.vipChooses}
+            <div className="mt-5 flex items-center gap-3 text-xl text-white/55">
+              <Crown className="size-6 text-accent" /> <span><b className="font-semibold text-zinc-100">{vip.name}</b> {t.vipChooses}</span>
             </div>
           )}
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
   );
 }

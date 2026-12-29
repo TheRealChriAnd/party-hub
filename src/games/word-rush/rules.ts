@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: Settings = { roundSeconds: 60, targetScore: 20, s
 export const MAX_TEAMS = 6;
 
 /** Team colors; team names are translated in strings.ts. */
-export const TEAM_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#f97316'];
+export const TEAM_COLORS = ['#fb7185', '#60a5fa', '#34d399', '#facc15', '#a78bfa', '#fb923c'];
 
 export interface TeamState {
   playerIds: string[];
