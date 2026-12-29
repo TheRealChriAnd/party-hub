@@ -8,7 +8,9 @@ import { randomId } from '../core/ids';
 export type ClientStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 export type ClientError =
-  | { code: RejectReason | 'connectFailed' }
+  | { code: RejectReason | 'noWebrtc' }
+  /** `server`: never reached the connection server. `tv`: reached it, but no direct link to the TV. */
+  | { code: 'connectFailed'; stage: 'server' | 'tv' }
   | { code: 'roomNotFound'; roomCode: string };
 
 export interface ClientState {
@@ -58,6 +60,8 @@ export class GameClient {
   private conn: DataConnection | null = null;
   private session: StoredSession | null = null;
   private everJoined = false;
+  /** How far the latest connection attempt got. */
+  private reachedServer = false;
   private generation = 0;
   private retries = 0;
   private lastHeard = 0;
@@ -94,6 +98,7 @@ export class GameClient {
     this.session = { roomCode, name, secret };
     saveSession(this.session);
     this.everJoined = false;
+    this.reachedServer = false;
     this.retries = 0;
     this.set({ roomCode, error: null, lobby: null, game: null, privateData: null });
     this.connect();
@@ -141,6 +146,10 @@ export class GameClient {
     const gen = this.generation;
     const { roomCode } = this.session;
     this.set({ status: this.everJoined ? 'reconnecting' : 'connecting' });
+    if (typeof RTCPeerConnection === 'undefined') {
+      this.fail({ code: 'noWebrtc' });
+      return;
+    }
 
     const alive = () => gen === this.generation;
     const peer = new Peer({ debug: 1 });
@@ -148,6 +157,7 @@ export class GameClient {
 
     peer.on('open', () => {
       if (!alive()) return;
+      this.reachedServer = true;
       const conn = peer.connect(PEER_PREFIX + roomCode, { reliable: true });
       this.conn = conn;
       conn.on('open', () => {
@@ -170,6 +180,11 @@ export class GameClient {
         this.fail({ code: 'roomNotFound', roomCode });
         return;
       }
+      if (type === 'browser-incompatible') {
+        this.fail({ code: 'noWebrtc' });
+        return;
+      }
+      console.warn('Peer error', type, err);
       this.lost(gen);
     });
 
@@ -179,7 +194,7 @@ export class GameClient {
   private lost(gen: number): void {
     if (gen !== this.generation || !this.session) return;
     if (!this.everJoined && this.retries >= 2) {
-      this.fail({ code: 'connectFailed' });
+      this.fail({ code: 'connectFailed', stage: this.reachedServer ? 'tv' : 'server' });
       return;
     }
     this.teardown();

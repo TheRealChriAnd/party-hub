@@ -57,7 +57,11 @@ const en = {
     kicked: 'You were removed from the room.',
   } satisfies Record<RejectReason, string>,
   roomNotFound: (code: string) => `No room with code ${code}. Check the code on the TV.`,
-  connectFailed: "Couldn't connect to the TV. Try again.",
+  connectFailedServer:
+    "Couldn't reach the connection server. Turn off any VPN, ad blocker or private DNS, or try Chrome or mobile data.",
+  connectFailedTv:
+    "Found the room but couldn't link up with the TV. Try Chrome instead of the phone's built-in browser, or switch between Wi-Fi and mobile data.",
+  noWebrtc: "This browser can't connect to the TV. Open the link in Chrome or Safari instead.",
   notice: (n: Notice, title: string) =>
     n.code === 'tooFewPlayers' ? `${title} needs at least ${n.count} players.`
       : n.code === 'tooManyPlayers' ? `${title} allows at most ${n.count} players.`
@@ -118,7 +122,11 @@ const sv: typeof en = {
     kicked: 'Du togs bort från rummet.',
   },
   roomNotFound: (code) => `Hittade inget rum med koden ${code}. Kolla koden på TV:n.`,
-  connectFailed: 'Kunde inte ansluta till TV:n. Försök igen.',
+  connectFailedServer:
+    'Kunde inte nå anslutningsservern. Stäng av VPN, annonsblockerare eller privat DNS, eller prova Chrome eller mobildata.',
+  connectFailedTv:
+    'Hittade rummet men fick ingen kontakt med TV:n. Prova Chrome i stället för mobilens inbyggda webbläsare, eller byt mellan wifi och mobildata.',
+  noWebrtc: 'Den här webbläsaren kan inte ansluta till TV:n. Öppna länken i Chrome eller Safari i stället.',
   notice: (n, title) =>
     n.code === 'tooFewPlayers' ? `${title} kräver minst ${n.count} spelare.`
       : n.code === 'tooManyPlayers' ? `${title} klarar max ${n.count} spelare.`

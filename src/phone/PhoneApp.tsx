@@ -20,7 +20,8 @@ function savedLang(): Lang {
 
 function errorText(t: (typeof STRINGS)[Lang], error: ClientError): string {
   if (error.code === 'roomNotFound') return t.roomNotFound(error.roomCode);
-  if (error.code === 'connectFailed') return t.connectFailed;
+  if (error.code === 'connectFailed') return error.stage === 'server' ? t.connectFailedServer : t.connectFailedTv;
+  if (error.code === 'noWebrtc') return t.noWebrtc;
   return t.reject[error.code];
 }
 
