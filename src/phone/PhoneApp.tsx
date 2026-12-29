@@ -6,7 +6,7 @@ import { STRINGS } from '../core/strings';
 import { ErrorBoundary, PlayerChip } from '../core/ui';
 import { GAMES, getGame } from '../games/registry';
 import { GameClient, LAST_ROOM_KEY, loadSession, type ClientError } from './client';
-import { initCastSender, requestCast, type CastState } from './castSender';
+import { getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
 
 const client = new GameClient();
@@ -106,12 +106,19 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
   const lang = useLang();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [room, setRoom] = useState(() =>
-    normalizeRoomCode(new URLSearchParams(location.search).get('room') ?? sessionStorage.getItem(LAST_ROOM_KEY) ?? ''),
+    normalizeRoomCode(
+      getCastSnapshot().roomCode ?? new URLSearchParams(location.search).get('room') ?? sessionStorage.getItem(LAST_ROOM_KEY) ?? '',
+    ),
   );
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
-  const [cast, setCast] = useState<CastState>('unsupported');
+  const cast = useSyncExternalStore(subscribeCast, getCastSnapshot);
+  const [castRoom, setCastRoom] = useState(cast.roomCode);
+  if (cast.roomCode !== castRoom) {
+    setCastRoom(cast.roomCode);
+    if (cast.roomCode) setRoom(cast.roomCode);
+  }
 
-  useEffect(() => initCastSender(setCast, (code) => setRoom(code)), []);
+  useEffect(initCastSender, []);
 
   const busy = state.status === 'connecting';
   const valid = room.length === 4 && sanitizeName(name).length > 0;
@@ -133,13 +140,21 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
         <p className="mt-1 text-white/70">{t.tagline}</p>
       </div>
 
-      {cast !== 'unsupported' && cast !== 'no-devices' && (
-        <button
-          onClick={requestCast}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-white/15 py-3 text-lg font-bold"
-        >
-          📺 {cast === 'connected' ? t.castConnected : cast === 'connecting' ? t.castConnecting : t.cast}
-        </button>
+      {cast.state !== 'unsupported' && (
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={requestCast}
+            disabled={cast.state === 'loading'}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-white/15 py-3 text-lg font-bold"
+          >
+            📺 {cast.state === 'connected' ? t.castConnected : cast.state === 'connecting' ? t.castConnecting : t.cast}
+          </button>
+          {cast.error && (
+            <div role="alert" className="text-center text-sm font-semibold text-red-300">
+              {cast.error === 'no-receiver' ? t.castNoReceiver : t.castFailed}
+            </div>
+          )}
+        </div>
       )}
 
       <form onSubmit={submit} className="flex flex-col gap-4 rounded-3xl bg-white/10 p-5">
