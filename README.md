@@ -62,8 +62,9 @@ computer and choose **⋮ → Cast… → Cast tab**.
    The App ID is not a secret: it ends up in the public JavaScript anyway.
 4. Until the app is published, register your Chromecast's serial number under **Devices**
    in the console and restart the Chromecast. This can take about 15 minutes.
-5. Open the site in Chrome on Android or desktop. A **📺 Cast to TV** button appears;
-   when you cast, the room code is filled in automatically on your phone.
+5. Open the site in Chrome on Android or desktop and tap **📺 Cast to TV**. When you cast,
+   the room code is filled in automatically on your phone. If no Chromecast can start the app
+   (different Wi-Fi, or the device isn't registered or restarted yet), the phone says so.
 
 To use the Cast button locally, create `.env.local` containing `VITE_CAST_APP_ID=XXXXXXXX`
 (the file is git-ignored). The Chromecast always loads the **deployed** receiver URL.
