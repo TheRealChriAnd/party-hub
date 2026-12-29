@@ -105,6 +105,11 @@ src/games/<game-id>/  One folder per game (plugin)
 - **Screen stays on:** while connected, the phone uses the Screen Wake Lock API (needs HTTPS).
   On iOS, or where the wake lock isn't available, it also plays a tiny muted looping video.
   That video must start inside a tap, so after an automatic reconnect it starts on the next tap.
+- **Full screen / install:** on Android, tapping **Join** switches the phone to full screen
+  (the room menu has a toggle). The site is also an installable web app: use **Install app**
+  on the join screen or Chrome's *Install* menu item, and it opens full screen from the home
+  screen. On iPhone, use Safari's *Share → Add to Home Screen* (Safari doesn't allow full
+  screen for regular pages).
 - **Phone stuck on "Found the room but couldn't link up with the TV":** newer Chrome versions
   ask for permission to reach devices on the local network. The phone asks for this right
   away when you tap **Join** – tap **Allow** and it reconnects immediately. If it was denied,

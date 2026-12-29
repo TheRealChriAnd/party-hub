@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Cast, Check, Crown, LoaderCircle, LogOut, Menu, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
+import { ArrowRight, Cast, Check, Crown, Download, LoaderCircle, LogOut, Maximize, Menu, Minimize, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
 import { detectLang, isLang, LANG_LABELS, LANGS, LangContext, useLang, useT, type Lang } from '../core/i18n';
 import { normalizeRoomCode, sanitizeName } from '../core/ids';
 import { MAX_NAME_LENGTH } from '../core/protocol';
@@ -10,6 +10,7 @@ import { GameClient, LAST_ROOM_KEY, loadSession, type ClientError } from './clie
 import { getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
 import { requestLocalNetworkAccess } from './localNetwork';
+import { canFullscreen, canInstall, enterFullscreen, installApp, isFullscreen, subscribeDisplay, toggleFullscreen } from './fullscreen';
 
 const client = new GameClient();
 const NAME_KEY = 'partyhub.name';
@@ -140,6 +141,7 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
   useEffect(initCastSender, []);
 
   const busy = state.status === 'connecting';
+  const installable = useSyncExternalStore(subscribeDisplay, canInstall);
   const valid = room.length === 4 && sanitizeName(name).length > 0;
 
   const submit = (e: FormEvent) => {
@@ -148,6 +150,7 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
     const clean = sanitizeName(name);
     localStorage.setItem(NAME_KEY, clean);
     keepScreenOn(); // inside the tap, so the video fallback is allowed to start
+    enterFullscreen(); // also needs the tap
     client.join(room, clean);
     // Runs alongside the join; once allowed, reconnect at once instead of waiting for the failed attempt to time out.
     void requestLocalNetworkAccess(() => setAskingLna(true)).then((result) => {
@@ -205,7 +208,12 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
         </div>
       )}
 
-      <div className="animate-enter flex justify-center" style={{ animationDelay: '240ms' }}>
+      <div className="animate-enter flex flex-col items-center gap-4" style={{ animationDelay: '240ms' }}>
+        {installable && (
+          <button onClick={() => void installApp()} className="inline-flex items-center gap-2 text-sm font-medium text-white/55 transition-colors hover:text-zinc-100">
+            <Download className="size-4" /> {t.installApp}
+          </button>
+        )}
         <LangPicker value={lang} onPick={onPickLang} />
       </div>
     </div>
@@ -220,6 +228,7 @@ function Room() {
   const me = lobby.players.find((p) => p.id === state.playerId);
   const game = getGame(lobby.activeGameId);
   const [menuOpen, setMenuOpen] = useState(false);
+  const fullscreen = useSyncExternalStore(subscribeDisplay, isFullscreen);
 
   if (!me) return <div className="flex flex-1 items-center justify-center text-white/55">{t.connecting}</div>;
 
@@ -253,6 +262,18 @@ function Room() {
               }}
             >
               <Square className="size-4" /> {t.endGame}
+            </button>
+          )}
+          {canFullscreen() && (
+            <button
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-left font-medium transition-colors hover:bg-white/5"
+              onClick={() => {
+                toggleFullscreen();
+                setMenuOpen(false);
+              }}
+            >
+              {fullscreen ? <Minimize className="size-4 text-white/60" /> : <Maximize className="size-4 text-white/60" />}
+              {fullscreen ? t.exitFullscreen : t.fullscreen}
             </button>
           )}
           <button
