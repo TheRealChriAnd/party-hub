@@ -324,7 +324,6 @@ function Shadow({ rx, cx = 0.6 }: { rx: number; cx?: number }) {
 function Village({ color }: { color: string }) {
   return (
     <>
-      <Shadow rx={2.6} />
       <Gabled x={-1.6} w={3.2} d={2.6} h={2.1} roof={1.6} color={color} door />
     </>
   );
@@ -546,8 +545,6 @@ function useLayout(tiles: Tile[], iso: boolean, crop: boolean, padding: readonly
     let [bx0, by0, bx1, by1] = [Infinity, Infinity, -Infinity, -Infinity];
     tiles.forEach((t, h) => {
       if (crop && t.terrain === 'sea') return;
-      // Uncropped, the board's outer ring is meant to be cut by the screen edge, so frame the tiles inside it.
-      if (!crop && geo.hexNeighbours[h].length < 6) return;
       for (const [x, y] of [...corners(h), ...corners(h, 0)]) {
         bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
       }

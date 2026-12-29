@@ -48,8 +48,8 @@ export class EverlandsHost implements GameHost {
   map: GeneratedMap;
   buildings: Record<number, Building> = {};
   routes: Record<number, Route> = {};
-  robber: number;
-  pirate: number;
+  robber = -1;
+  pirate = -1;
   seats: Seat[] = [];
   current = 0;
   turn = 0;
@@ -85,8 +85,7 @@ export class EverlandsHost implements GameHost {
     private random: () => number = Math.random,
   ) {
     this.map = this.newMap();
-    this.robber = this.map.robber;
-    this.pirate = this.map.pirate;
+    this.resetMap(this.map);
   }
 
   dispose(): void {
@@ -271,7 +270,9 @@ export class EverlandsHost implements GameHost {
     this.map = map;
     this.robber = map.robber;
     this.pirate = map.pirate;
-    this.revealed = new Set();
+    // The board's outer ring is open sea and never fogged.
+    const geo = geometryFor(map.tiles);
+    this.revealed = new Set(map.tiles.flatMap((_, h) => (geo.hexNeighbours[h].length < 6 ? [h] : [])));
     this.masked = null;
     this.buildings = {};
     this.routes = {};

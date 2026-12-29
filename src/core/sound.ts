@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn';
 
 let ctx: AudioContext | null = null;
 
@@ -89,6 +89,11 @@ export function playSound(name: SoundName): void {
       tone(c, 1760, t + 0.05, 0.05, { type: 'square', volume: 0.05 });
       [1319, 1976, 2637].forEach((f, i) => tone(c, f, t + 0.12 + i * 0.06, 0.5 - i * 0.1, { type: 'triangle', volume: 0.22 }));
       tone(c, 3951, t + 0.26, 0.35, { type: 'sine', volume: 0.08 });
+      break;
+    case 'turn':
+      // Soft two-note chime: your turn.
+      tone(c, 784, t, 0.18, { type: 'sine', volume: 0.18 });
+      tone(c, 1175, t + 0.12, 0.35, { type: 'sine', volume: 0.16 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

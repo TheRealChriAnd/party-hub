@@ -521,7 +521,9 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const setUi = (patch: Partial<Ui>) => setRawUi({ ...ui, ...patch });
 
   useEffect(() => {
-    if (myTurn) navigator.vibrate?.(60);
+    if (!myTurn) return;
+    playSound('turn');
+    navigator.vibrate?.(60);
   }, [myTurn]);
 
   const left = state.seats[seat].left;
