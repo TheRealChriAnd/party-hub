@@ -17,6 +17,7 @@ const PALETTE: Record<Terrain, Palette> = {
   desert: { top: '#ddc890', light: '#ead9a6', side: '#9c8653' },
   gold: { top: '#c9a43c', light: '#ddbb52', side: '#7c6220' },
   sea: { top: '#2b6c92', light: '#347ca5', side: '#1a4560' },
+  fog: { top: '#aab6c4', light: '#d5dde6', side: '#6f7c8c' },
 };
 
 export interface BoardState {
@@ -50,6 +51,8 @@ export interface BoardProps {
   rolled?: { sum: number; seq: number } | null;
   /** Burst effect where something was just built. */
   fx?: { seq: number; kind: 'vertex' | 'edge'; id: number; color: string } | null;
+  /** Fog clearing off freshly revealed tiles. */
+  lifting?: { seq: number; hexes: number[] } | null;
   className?: string;
 }
 
@@ -157,7 +160,18 @@ function Wave({ x, y, s }: { x: number; y: number; s: number }) {
   );
 }
 
-const DECOR_COUNT: Partial<Record<Terrain, number>> = { forest: 9, mountains: 4, hills: 5, pasture: 4, desert: 4, gold: 5, sea: 2 };
+function Cloud({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s.toFixed(2)})`} fill="#f4f7fa">
+      <ellipse cx="0" cy="0.5" rx="3.4" ry="0.9" fill="rgb(60 72 90 / 0.18)" />
+      <ellipse cx="-1.5" cy="-0.3" rx="1.6" ry="1.1" opacity="0.85" />
+      <ellipse cx="0.4" cy="-0.9" rx="1.9" ry="1.5" opacity="0.9" />
+      <ellipse cx="2" cy="-0.2" rx="1.4" ry="1" opacity="0.85" />
+    </g>
+  );
+}
+
+const DECOR_COUNT: Partial<Record<Terrain, number>> = { forest: 9, mountains: 4, hills: 5, pasture: 4, desert: 4, gold: 5, sea: 2, fog: 3 };
 
 /** Seeded scatter of decorations around (not on) the number token. */
 function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number): { y: number; node: ReactNode }[] {
@@ -189,6 +203,7 @@ function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number)
       case 'desert': node = i === 0 ? <Cactus key={key} x={x} y={y} s={s} /> : <Dune key={key} x={x} y={y} s={s} />; break;
       case 'gold': node = <Nugget key={key} x={x} y={y} s={s} />; break;
       case 'sea': node = <Wave key={key} x={x} y={y} s={s} />; break;
+      case 'fog': node = <Cloud key={key} x={x} y={y - 0.6} s={s} />; break;
     }
     out.push({ y, node });
   });
@@ -463,7 +478,7 @@ const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toF
 
 function BoardImpl({
   state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, focus = false,
-  highlight, selected, onPick, rolled, fx, className = '',
+  highlight, selected, onPick, rolled, fx, lifting, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
@@ -518,10 +533,10 @@ function BoardImpl({
         // Land stands on the sea surface, so its sides end at sea level.
         const base = corners(h, proj.sea);
         const side = [top[1], top[2], top[3], top[4], top[5], base[5], base[4], base[3], base[2], base[1]];
-        land.push(<polygon key={`s${h}`} points={pts(side)} fill={pal.side} />);
+        land.push(<polygon key={`s${h}-${t.terrain}`} points={pts(side)} fill={pal.side} />);
       }
       land.push(
-        <polygon key={`t${h}`} data-hex={h} points={pts(top)} fill={`url(#${uid}-${t.terrain})`} stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />,
+        <polygon key={`t${h}-${t.terrain}`} data-hex={h} points={pts(top)} fill={`url(#${uid}-${t.terrain})`} stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = centers[h];
       if (t.terrain === 'fields') {
@@ -632,8 +647,19 @@ function BoardImpl({
       {roads}
       {boats.sort((a, b) => a.y - b.y).map((b) => b.node)}
       {houses}
-      <Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} />
-      <Pirate x={px} y={py + 1.2} />
+      {state.robber >= 0 && <Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} />}
+      {state.pirate >= 0 && <Pirate x={px} y={py + 1.2} />}
+      {lifting?.hexes.map((h) => {
+        const t = tiles[h];
+        const [cx, cy] = proj.p(2 * t.q + t.r, 3 * t.r, proj.land);
+        return (
+          <g key={`l${lifting.seq}-${h}`} className="el-fogout" pointerEvents="none">
+            <polygon points={pts(corners(h, proj.land))} fill={`url(#${uid}-fog)`} />
+            <Cloud x={cx - 2} y={cy} s={1.3} />
+            <Cloud x={cx + 2.5} y={cy + 2} s={1} />
+          </g>
+        );
+      })}
       {burst}
 
       {highlight?.hexes?.map((h) => (

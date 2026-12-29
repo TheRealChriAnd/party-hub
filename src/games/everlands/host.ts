@@ -8,7 +8,7 @@ import {
   autoRoute, autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
-  type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type TradeOffer,
+  type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
 } from './rules';
 
 /** Pace of the automatic starting draft, so the TV can show each piece landing. */
@@ -69,6 +69,9 @@ export class EverlandsHost implements GameHost {
   private placementStep = 0;
   private afterRobber: 'roll' | 'main' = 'main';
   private autoTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Feature "fog": tiles players have uncovered. */
+  private revealed = new Set<number>();
+  private masked: { key: string; tiles: Tile[] } | null = null;
 
   constructor(
     private ctx: GameHostContext,
@@ -93,8 +96,36 @@ export class EverlandsHost implements GameHost {
 
   // ---------- state ----------
 
+  private get fog(): boolean {
+    return !!this.settings.features.fog;
+  }
+
+  /** The map as players may see it: with fog, unrevealed tiles are blank and there is no home island. */
+  private tiles(): Tile[] {
+    if (!this.fog) return this.map.tiles;
+    const key = `${this.revealed.size}`;
+    if (this.masked?.key !== key) {
+      const tiles = this.map.tiles.map((t, h): Tile => {
+        if (!this.revealed.has(h)) return { q: t.q, r: t.r, terrain: 'fog', number: null, island: 0 };
+        return { ...t, island: t.terrain === 'sea' ? -1 : 0 };
+      });
+      this.masked = { key, tiles };
+    }
+    return this.masked.tiles;
+  }
+
+  private harbors() {
+    if (!this.fog) return this.map.harbors;
+    const geo = geometryFor(this.map.tiles);
+    return this.map.harbors.filter((hb) => geo.edges[hb.edge].hexes.every((h) => this.revealed.has(h)));
+  }
+
+  private shown(hex: number): number {
+    return !this.fog || this.revealed.has(hex) ? hex : -1;
+  }
+
   view(): BoardView {
-    return { tiles: this.map.tiles, harbors: this.map.harbors, robber: this.robber, pirate: this.pirate, buildings: this.buildings, routes: this.routes };
+    return { tiles: this.tiles(), harbors: this.harbors(), robber: this.shown(this.robber), pirate: this.shown(this.pirate), buildings: this.buildings, routes: this.routes };
   }
 
   getPublicState(): ElPublicState {
@@ -102,10 +133,10 @@ export class EverlandsHost implements GameHost {
     return {
       phase: this.phase,
       settings: { targetVp: this.settings.targetVp, features: { ...this.settings.features } },
-      tiles: this.map.tiles,
-      harbors: this.map.harbors,
-      robber: this.robber,
-      pirate: this.pirate,
+      tiles: this.tiles(),
+      harbors: this.harbors(),
+      robber: this.shown(this.robber),
+      pirate: this.shown(this.pirate),
       buildings: this.buildings,
       routes: this.routes,
       seats: this.seats.map((s, i) => ({
@@ -226,6 +257,8 @@ export class EverlandsHost implements GameHost {
     this.map = map;
     this.robber = map.robber;
     this.pirate = map.pirate;
+    this.revealed = new Set();
+    this.masked = null;
     this.buildings = {};
     this.routes = {};
   }
@@ -412,6 +445,15 @@ export class EverlandsHost implements GameHost {
     if (s.left.settlements <= 0) return false;
     if (this.phase === 'placement') {
       if (this.placement?.vertex !== null || !canPlaceSettlement(this.view(), seat, v, true)) return false;
+      if (this.fog) {
+        const hexes = geometryFor(this.map.tiles).vertices[v].hexes;
+        this.reveal(seat, hexes, false);
+        if (hexes.every((h) => this.map.tiles[h].terrain === 'sea')) {
+          this.addLog({ k: 'splash', seat, at: v });
+          this.ctx.sound('skip');
+          return true;
+        }
+      }
       this.buildings[v] = { seat, city: false };
       s.left.settlements--;
       this.placement = { ...this.placement!, vertex: v };
@@ -428,6 +470,7 @@ export class EverlandsHost implements GameHost {
       if (this.phase !== 'main' || !canPlaceSettlement(this.view(), seat, v, false) || !this.pay(seat, 'settlement')) return false;
       this.buildings[v] = { seat, city: false };
       s.left.settlements--;
+      this.revealAround(seat, [v]);
       for (const island of islandsAt(this.view(), v)) {
         if (s.islands.includes(island)) continue;
         s.islands.push(island);
@@ -457,6 +500,7 @@ export class EverlandsHost implements GameHost {
     else s.left.roads--;
     this.addLog({ k: 'build', seat, piece, at: e });
     this.ctx.sound('build');
+    this.revealAround(seat, geometryFor(this.map.tiles).edges[e].v, this.phase !== 'placement');
     if (this.phase === 'placement') {
       this.advancePlacement();
     } else {
@@ -698,7 +742,32 @@ export class EverlandsHost implements GameHost {
     this.updateLongest();
     this.addLog({ k: 'moveShip', seat, at: to });
     this.ctx.sound('build');
+    this.revealAround(seat, geometryFor(this.map.tiles).edges[to].v);
     return true;
+  }
+
+  /** Fog: uncover every tile touching these corners. */
+  private revealAround(seat: number, vertices: readonly number[], reward = true): void {
+    if (!this.fog) return;
+    const geo = geometryFor(this.map.tiles);
+    this.reveal(seat, vertices.flatMap((v) => geo.vertices[v].hexes), reward);
+  }
+
+  /** Lifts the fog from hexes; each newly found resource tile pays 1 card (if the bank has it). */
+  private reveal(seat: number, hexes: readonly number[], reward: boolean): void {
+    const fresh = [...new Set(hexes)].filter((h) => !this.revealed.has(h));
+    if (!fresh.length) return;
+    const got: Partial<Hand> = {};
+    for (const h of fresh) {
+      this.revealed.add(h);
+      const r = TERRAIN_RESOURCE[this.map.tiles[h].terrain];
+      if (reward && r && this.bank[r] > 0) {
+        this.bank[r]--;
+        this.seats[seat].hand[r]++;
+        got[r] = (got[r] ?? 0) + 1;
+      }
+    }
+    this.addLog({ k: 'discover', seat, hexes: fresh, got });
   }
 
   private bankTrade(seat: number, give: unknown, get: unknown): boolean {

@@ -379,7 +379,7 @@ function Payday({ state, seat }: { state: ElPublicState; seat: number }) {
     const fresh = state.log.filter((e: LogEntry) => e.seq > seen);
     const rolled = fresh.some((e) => e.k === 'roll');
     for (const e of fresh) {
-      const hand = e.k === 'produce' ? e.gains[seat] : e.k === 'gold' && e.seat === seat ? e.got : undefined;
+      const hand = e.k === 'produce' ? e.gains[seat] : (e.k === 'gold' || e.k === 'discover') && e.seat === seat ? e.got : undefined;
       if (!hand || handTotal(hand) === 0) continue;
       const { seq } = e;
       later(e.k === 'produce' && rolled ? PAYDAY_DELAY_MS : 0, () => {

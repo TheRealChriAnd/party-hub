@@ -5,7 +5,7 @@ import { buildGeometry, type HexCoord } from './hex';
 import { EverlandsHost } from './host';
 import { generateMap } from './maps';
 import {
-  geometryFor, handTotal, longestRoute, movableShips, validRoutes, validSettlements,
+  canMoveRobberTo, geometryFor, handTotal, longestRoute, movableShips, validRoutes, validSettlements,
   type ElAction, type ElPrivateState, type Hand,
 } from './rules';
 
@@ -295,3 +295,69 @@ describe('feature: autoPlace', () => {
     }
   });
 });
+
+describe('feature: fog', () => {
+  it('hides the map, places blind, and pays for discoveries', () => {
+    const g = setup(3, 11);
+    g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'fog', on: true });
+    expect(g.pub().tiles.every((t) => t.terrain === 'fog' && t.number === null)).toBe(true);
+    expect(g.pub().robber).toBe(-1);
+    begin(g);
+
+    let k = 0;
+    for (let guard = 0; g.pub().phase === 'placement' && guard < 300; guard++) {
+      const s = g.pub();
+      const from = s.placement?.vertex;
+      if (from == null) {
+        const spots = validSettlements(g.host.view(), s.current, true);
+        g.act(s.current, { type: 'PLACE_SETTLEMENT', v: spots[(k += 7) % spots.length] });
+      } else {
+        const roads = validRoutes(g.host.view(), s.current, false, from);
+        const e = roads[0] ?? validRoutes(g.host.view(), s.current, true, from)[0];
+        g.act(s.current, { type: 'PLACE_ROUTE', e, ship: roads.length === 0 });
+      }
+    }
+    const s = g.pub();
+    expect(s.phase).toBe('roll');
+    const geo = geometryFor(s.tiles);
+    for (const v of Object.keys(s.buildings).map(Number)) {
+      const hexes = geo.vertices[v].hexes.map((h) => s.tiles[h]);
+      expect(hexes.every((t) => t.terrain !== 'fog')).toBe(true);
+      expect(hexes.some((t) => t.terrain !== 'sea')).toBe(true);
+    }
+    expect(s.tiles.some((t) => t.terrain === 'fog')).toBe(true);
+    const placementFinds = s.log.filter((e) => e.k === 'discover');
+    expect(placementFinds.every((e) => e.k === 'discover' && handTotal(e.got) === 0)).toBe(true);
+
+    // Build a road toward the fog: the new tiles are revealed and resource tiles pay out.
+    g.act(s.current, { type: 'ROLL' });
+    for (let guard = 0; g.pub().phase !== 'main' && guard < 20; guard++) {
+      const p = g.pub();
+      if (p.phase === 'robber') g.act(p.current, { type: 'MOVE_ROBBER', hex: p.tiles.findIndex((_, h) => canMoveRobberTo(g.host.view(), h)) });
+      else if (p.phase === 'steal') g.act(p.current, { type: 'STEAL', seat: p.victims[0] });
+      else if (p.phase === 'discard') for (const [seat, n] of Object.entries(p.pending)) g.act(Number(seat), { type: 'DISCARD', hand: firstCards(g.priv(Number(seat)).hand, n) });
+      else break;
+    }
+    const seat = g.pub().current;
+    const view = g.host.view();
+    const e = validRoutes(view, seat, false).find((x) => geo.edges[x].v.some((v) => geo.vertices[v].hexes.some((h) => view.tiles[h].terrain === 'fog')));
+    expect(e).toBeDefined();
+    g.host.seats[seat].hand = hand({ timber: 1, clay: 1 });
+    g.act(seat, { type: 'PLACE_ROUTE', e: e!, ship: false });
+    const found = g.pub().log.at(-1);
+    expect(found?.k).toBe('discover');
+    if (found?.k !== 'discover') return;
+    expect(found.hexes.every((h) => g.pub().tiles[h].terrain !== 'fog')).toBe(true);
+    expect(handTotal(g.priv(seat).hand)).toBe(handTotal(found.got));
+  });
+});
+
+function firstCards(h: Hand, n: number): Partial<Hand> {
+  const out: Partial<Hand> = {};
+  for (const r of ['timber', 'clay', 'wool', 'grain', 'ore'] as const) {
+    const take = Math.min(h[r], n);
+    if (take) out[r] = take;
+    n -= take;
+  }
+  return out;
+}

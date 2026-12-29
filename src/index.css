@@ -241,6 +241,15 @@ button:disabled {
   60% { opacity: 1; transform: translate(0, 0) rotate(12deg) scale(1.06); }
   100% { opacity: 1; transform: none; }
 }
+.el-fogout {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: el-fogout 1.6s var(--ease-out-expo) both;
+}
+@keyframes el-fogout {
+  from { opacity: 1; transform: none; filter: blur(0); }
+  to { opacity: 0; transform: translateY(-6px) scale(1.25); filter: blur(2px); }
+}
 .el-sum {
   animation: el-sum 0.6s var(--ease-spring) 0.85s both;
 }

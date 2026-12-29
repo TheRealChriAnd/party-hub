@@ -179,6 +179,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const [overlay, setOverlay] = useState<{ seq: number; values: [number, number] } | null>(null);
   const [glow, setGlow] = useState<{ sum: number; seq: number } | null>(null);
   const [fx, setFx] = useState<Fx | null>(null);
+  const [lifting, setLifting] = useState<{ seq: number; hexes: number[] } | null>(null);
   const [toast, setToast] = useState<{ seq: number; seat: number; text: string } | null>(null);
   const [payout, setPayout] = useState<Payout | null>(null);
   const [flights, setFlights] = useState<Flight[]>([]);
@@ -220,6 +221,30 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
           setToast({ seq, seat, text });
         });
         later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
+      } else if (e.k === 'discover') {
+        const { seq, seat, hexes, got } = e;
+        later(0, () => setLifting({ seq, hexes }));
+        const plan: Flight[] = [];
+        for (const resource of RESOURCES) {
+          const sources = hexes.filter((h) => TERRAIN_RESOURCE[state.tiles[h].terrain] === resource);
+          for (let i = 0; i < (got[resource] ?? 0) && sources.length; i++) {
+            plan.push({ id: ++flightIds, hex: sources[i % sources.length], seat, resource, delay: plan.length * 120 });
+          }
+        }
+        if (!plan.length) continue;
+        const text = `${names[seat] ?? ''} ${t.discovered}`;
+        later(0, () => {
+          setToast({ seq, seat, text });
+          setPayout({ seq, gains: { [seat]: plan.length }, landed: {} });
+        });
+        later(700, () => setFlights((f) => [...f, ...plan]));
+        later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
+        later(700 + plan.length * 120 + FLIGHT_MS + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'splash') {
+        const { seq, seat } = e;
+        const text = `${names[seat] ?? ''} ${t.splash}`;
+        later(0, () => setToast({ seq, seat, text }));
+        later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
       }
     }
   }, [state, later, names, t]);
@@ -237,7 +262,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const trade = state.trade;
   return (
     <div className="relative h-full overflow-hidden">
-      <Board state={state} iso fill crop padding={[22, 10, 8, 10]} rolled={glow} fx={fx} className="absolute inset-0 size-full" />
+      <Board state={state} iso fill crop padding={[22, 10, 8, 10]} rolled={glow} fx={fx} lifting={lifting} className="absolute inset-0 size-full" />
 
       {!over && current && (
         <div className="absolute top-6 left-8 z-10 flex flex-col items-start gap-3">

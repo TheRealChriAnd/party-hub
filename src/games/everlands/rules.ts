@@ -4,7 +4,7 @@ export const RESOURCES = ['timber', 'clay', 'wool', 'grain', 'ore'] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type Hand = Record<Resource, number>;
 
-export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert' | 'gold' | 'sea';
+export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert' | 'gold' | 'sea' | 'fog';
 
 export const TERRAIN_RESOURCE: Partial<Record<Terrain, Resource>> = {
   forest: 'timber', hills: 'clay', pasture: 'wool', fields: 'grain', mountains: 'ore',
@@ -13,7 +13,7 @@ export const TERRAIN_RESOURCE: Partial<Record<Terrain, Resource>> = {
 export interface Tile extends HexCoord {
   terrain: Terrain;
   number: number | null;
-  /** Connected land mass id (0 = home island), -1 for sea. */
+  /** Connected land mass id (0 = home island), -1 for sea. With fog every land/fog tile is 0. */
   island: number;
 }
 
@@ -108,6 +108,10 @@ export type LogEntry = { seq: number } & (
   | { k: 'monopoly'; seat: number; resource: Resource; count: number }
   | { k: 'gold'; seat: number; got: Partial<Hand> }
   | { k: 'island'; seat: number }
+  /** Fog lifted from these tiles; got is the discovery reward. */
+  | { k: 'discover'; seat: number; hexes: number[]; got: Partial<Hand> }
+  /** A blind starting village landed in open sea and was taken back. */
+  | { k: 'splash'; seat: number; at: number }
   | { k: 'longest'; seat: number | null }
   | { k: 'army'; seat: number }
   | { k: 'shortage'; resource: Resource }
@@ -222,14 +226,15 @@ export function geometryFor(tiles: readonly HexCoord[]): Geometry {
   return cache.geo;
 }
 
-export const isLand = (t: Tile) => t.terrain !== 'sea';
+export const isLand = (t: Tile) => t.terrain !== 'sea' && t.terrain !== 'fog';
+export const isSea = (t: Tile) => t.terrain === 'sea';
 
 function landAt(view: BoardView, hexes: number[]): boolean {
   return hexes.some((h) => isLand(view.tiles[h]));
 }
 
 function seaAt(view: BoardView, hexes: number[]): boolean {
-  return hexes.some((h) => !isLand(view.tiles[h]));
+  return hexes.some((h) => isSea(view.tiles[h]));
 }
 
 const ownBuilding = (view: BoardView, seat: number, v: number) => view.buildings[v]?.seat === seat;
@@ -245,7 +250,8 @@ function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, sh
 export function canPlaceSettlement(view: BoardView, seat: number, v: number, initial: boolean): boolean {
   const geo = geometryFor(view.tiles);
   const vertex = geo.vertices[v];
-  if (!vertex || view.buildings[v] || !landAt(view, vertex.hexes)) return false;
+  // Fog may hide land, so a corner touching fog counts (a blind start that hits only sea is taken back).
+  if (!vertex || view.buildings[v] || vertex.hexes.every((h) => isSea(view.tiles[h]))) return false;
   if (vertex.neighbours.some((n) => view.buildings[n])) return false;
   if (initial) return vertex.hexes.some((h) => view.tiles[h].island === 0);
   return vertex.edges.some((e) => view.routes[e]?.seat === seat);
@@ -335,7 +341,7 @@ export function tradeRates(view: BoardView, seat: number): Hand {
 
 export function canMoveRobberTo(view: BoardView, hex: number): boolean {
   const t = view.tiles[hex];
-  if (!t || hex === view.robber || hex === view.pirate) return false;
+  if (!t || t.terrain === 'fog' || hex === view.robber || hex === view.pirate) return false;
   if (!isLand(t)) return geometryFor(view.tiles).hexNeighbours[hex].length === 6;
   return true;
 }

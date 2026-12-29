@@ -28,6 +28,20 @@ export const FEATURES: Feature[] = [
       },
     },
   },
+  {
+    id: 'fog',
+    defaultOn: false,
+    text: {
+      en: {
+        name: 'Fog of war',
+        description: 'The whole map starts hidden. Start villages are placed blind (all sea = pick again), building reveals the tiles around it and each new resource tile gives 1 card. No island bonus.',
+      },
+      sv: {
+        name: 'Dimma',
+        description: 'Hela kartan är dold från start. Startbyar placeras i blindo (bara hav = välj igen), bygg för att avslöja rutorna runt omkring – varje ny resursruta ger 1 kort. Ingen ö-bonus.',
+      },
+    },
+  },
 ];
 
 export function defaultFeatures(): Record<string, boolean> {

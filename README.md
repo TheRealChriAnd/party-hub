@@ -172,6 +172,10 @@ src/games/<game-id>/  One folder per game (plugin)
   - **Auto-placed start:** the starting villages and roads are placed automatically in the usual
     snake order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
     randomness. The TV shows each piece landing, then the first player rolls.
+  - **Fog of war:** the whole map starts hidden. Starting villages are placed blind; a village
+    surrounded only by sea is refunded and you pick again. Building villages, roads or ships (or
+    moving a ship) reveals the tiles around them, and each newly revealed resource tile gives
+    1 card. The island bonus is off.
 
 ## Security & privacy
 
