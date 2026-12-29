@@ -7,7 +7,7 @@ import type { STRINGS } from './strings';
 type T = (typeof STRINGS)['en'];
 
 export function seatNames(state: ElPublicState, lobby: LobbyState): string[] {
-  return state.seats.map((s) => lobby.players.find((p) => p.id === s.playerId)?.name ?? '?');
+  return state.seats.map((s) => lobby.players.find((p) => p.id === s.playerId)?.name ?? s.name ?? '?');
 }
 
 export function promptFor(state: ElPublicState, t: T, names: string[]): string {
@@ -21,6 +21,7 @@ export function promptFor(state: ElPublicState, t: T, names: string[]): string {
     case 'gold': return t.promptGold;
     case 'main': return t.promptMain(name);
     case 'roadBuilding': return t.promptRoadBuilding(name, state.freeRoutes);
+    case 'claim': return t.promptClaim;
     case 'gameOver': return state.winner !== null ? t.wins(names[state.winner]) : '';
     default: return '';
   }

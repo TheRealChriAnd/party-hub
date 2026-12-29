@@ -114,10 +114,10 @@ function SeatChips({ state, names, payout }: { state: ElPublicState; names: stri
         const lit = gain > 0 || (over && state.winner === i);
         return (
           <div
-            key={s.playerId}
+            key={i}
             data-seat-chip={i}
             className={`animate-enter flex items-center gap-3 rounded-full border bg-black/55 py-2.5 pr-4 pl-3 backdrop-blur-xl transition-all duration-500 ${
-              lit ? 'scale-105' : payout ? 'opacity-50' : ''
+              lit ? 'scale-105' : payout || (state.phase === 'claim' && !s.playerId) ? 'opacity-50' : ''
             }`}
             style={{
               animationDelay: `${i * 60}ms`,

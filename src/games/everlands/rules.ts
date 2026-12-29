@@ -84,10 +84,14 @@ export type Phase =
   | 'gold' // players with gold fields pick resources
   | 'main'
   | 'roadBuilding'
+  | 'claim' // a saved game was loaded: players pick their old seats
   | 'gameOver';
 
 export interface SeatPublic {
+  /** Empty while a loaded seat is still unclaimed. */
   playerId: string;
+  /** Name when the seat was taken (shown when the player is no longer in the room). */
+  name: string;
   color: string;
   cards: number;
   devCards: number;
@@ -161,10 +165,46 @@ export interface ElPublicState {
   winner: number | null;
 }
 
+/** Everything the host needs to continue a game, without who is connected. */
+export interface ElSave {
+  v: 1;
+  /** Random id of the game, so saves of the same game replace each other. */
+  id: string;
+  savedAt: number;
+  settings: Settings;
+  map: { tiles: Tile[]; harbors: Harbor[] };
+  revealed: number[];
+  robber: number;
+  pirate: number;
+  buildings: Record<number, Building>;
+  routes: Record<number, Route>;
+  seats: {
+    name: string;
+    color: string;
+    hand: Hand;
+    dev: { card: DevCard; turn: number }[];
+    knights: number;
+    left: SeatPublic['left'];
+    islands: number[];
+    routeLength: number;
+    gone: boolean;
+  }[];
+  current: number;
+  turn: number;
+  longest: number | null;
+  army: number | null;
+  bank: Hand;
+  deck: DevCard[];
+  log: LogEntry[];
+  seq: number;
+}
+
 export interface ElPrivateState {
   seat: number;
   hand: Hand;
   dev: { card: DevCard; turn: number }[];
+  /** VIP only: latest save to keep on the phone; null = the game is over, forget it. */
+  save?: ElSave | null;
 }
 
 export type ElAction =
@@ -190,7 +230,11 @@ export type ElAction =
   | { type: 'ACCEPT_TRADE'; id: number }
   | { type: 'DECLINE_TRADE'; id: number }
   | { type: 'END_TURN' }
-  | { type: 'PLAY_AGAIN' };
+  | { type: 'PLAY_AGAIN' }
+  | { type: 'LOAD'; save: ElSave }
+  | { type: 'CLAIM_SEAT'; seat: number }
+  | { type: 'RESUME' }
+  | { type: 'CANCEL_LOAD' };
 
 // ---------- hands ----------
 

@@ -1,14 +1,15 @@
 import type { GameAction } from '../../core/protocol';
-import { shuffle } from '../../core/ids';
+import { randomId, shuffle } from '../../core/ids';
 import type { GameHost, GameHostContext } from '../types';
 import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
+import { parseSave } from './save';
 import {
   CARDS, COSTS, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
   autoSettlement, buildingVp, buildingYield, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
-  type Card, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
+  type Card, type ElSave, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
 } from './rules';
 
 /** Pace of the automatic starting draft, so the TV can show each piece landing. */
@@ -17,6 +18,7 @@ const AUTO_STEP_MS = 650;
 
 interface Seat {
   playerId: string;
+  name: string;
   color: string;
   hand: Hand;
   dev: { card: DevCard; turn: number }[];
@@ -72,6 +74,9 @@ export class EverlandsHost implements GameHost {
   /** Feature "fog": tiles players have uncovered. */
   private revealed = new Set<number>();
   private masked: { key: string; tiles: Tile[] } | null = null;
+  private gameId = '';
+  /** Latest save for the VIP's phone: undefined = nothing to send, null = tell it to forget. */
+  private save: ElSave | null | undefined;
 
   constructor(
     private ctx: GameHostContext,
@@ -141,6 +146,7 @@ export class EverlandsHost implements GameHost {
       routes: this.routes,
       seats: this.seats.map((s, i) => ({
         playerId: s.playerId,
+        name: s.name,
         color: s.color,
         cards: handTotal(s.hand),
         devCards: s.dev.length,
@@ -174,7 +180,9 @@ export class EverlandsHost implements GameHost {
     const seat = this.seatOf(playerId);
     if (seat < 0) return null;
     const s = this.seats[seat];
-    return { seat, hand: { ...s.hand }, dev: s.dev.map((d) => ({ ...d })) };
+    const priv: ElPrivateState = { seat, hand: { ...s.hand }, dev: s.dev.map((d) => ({ ...d })) };
+    if (this.save !== undefined && this.isVip(playerId)) priv.save = this.save;
+    return priv;
   }
 
   private seatOf(playerId: string): number {
@@ -206,6 +214,10 @@ export class EverlandsHost implements GameHost {
 
   onPlayersChanged(): void {
     const ids = new Set(this.ctx.players().map((p) => p.id));
+    if (this.phase === 'claim') {
+      for (const s of this.seats) if (s.playerId && !ids.has(s.playerId)) s.playerId = '';
+      return;
+    }
     if (this.phase === 'setup') {
       const large = this.ctx.players().length > 4;
       if (large !== this.large) this.resetMap(this.newMap());
@@ -300,6 +312,40 @@ export class EverlandsHost implements GameHost {
           this.phase = 'setup';
           this.seats = [];
           this.log = [];
+          this.save = undefined;
+          this.resetMap(this.newMap());
+          ok = true;
+        }
+        break;
+      case 'LOAD': {
+        // Anyone holding the save may load it: after a TV restart the VIP may be someone else.
+        const save = this.phase === 'setup' ? parseSave(a.save) : null;
+        if (save) ok = this.restore(save);
+        break;
+      }
+      case 'CLAIM_SEAT': {
+        const pick = this.seats[a.seat];
+        if (this.phase !== 'claim' || !Number.isInteger(a.seat) || !pick || pick.gone || pick.playerId) break;
+        for (const s of this.seats) if (s.playerId === playerId) s.playerId = '';
+        pick.playerId = playerId;
+        pick.name = this.ctx.players().find((p) => p.id === playerId)?.name ?? pick.name;
+        if (this.seats.every((s) => s.gone || s.playerId)) this.resume();
+        ok = true;
+        break;
+      }
+      case 'RESUME':
+        if (this.phase === 'claim' && vip && this.seats.filter((s) => s.playerId).length >= 2) {
+          for (const s of this.seats) if (!s.playerId) s.gone = true;
+          this.resume();
+          ok = true;
+        }
+        break;
+      case 'CANCEL_LOAD':
+        if (this.phase === 'claim' && vip) {
+          this.phase = 'setup';
+          this.seats = [];
+          this.log = [];
+          this.save = undefined;
           this.resetMap(this.newMap());
           ok = true;
         }
@@ -410,8 +456,11 @@ export class EverlandsHost implements GameHost {
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return false;
     if ((players.length > 4) !== this.large) this.resetMap(this.newMap(players.length));
     this.resetMap(this.map);
+    this.gameId = randomId();
+    this.save = undefined;
     this.seats = shuffle(players, this.random).map((p, i) => ({
       playerId: p.id,
+      name: p.name,
       color: SEAT_COLORS[i],
       hand: emptyHand(),
       dev: [],
@@ -529,6 +578,7 @@ export class EverlandsHost implements GameHost {
         this.turn = 1;
         this.phase = 'roll';
         if (this.seats[this.current].gone) this.nextTurn();
+        else this.snapshot();
         return;
       }
       this.current = this.placementOrder[this.placementStep];
@@ -845,14 +895,88 @@ export class EverlandsHost implements GameHost {
     }
     this.turn++;
     this.phase = 'roll';
+    this.snapshot();
+  }
+
+  // ---------- save / load ----------
+
+  /** Taken at the start of every turn, so a loaded game always continues with a roll. */
+  private snapshot(): void {
+    this.save = {
+      v: 1,
+      id: this.gameId,
+      savedAt: this.ctx.now(),
+      settings: structuredClone(this.settings),
+      map: { tiles: this.map.tiles, harbors: this.map.harbors },
+      revealed: [...this.revealed],
+      robber: this.robber,
+      pirate: this.pirate,
+      buildings: structuredClone(this.buildings),
+      routes: structuredClone(this.routes),
+      seats: this.seats.map((seat) => {
+        const s: Partial<Seat> = structuredClone(seat);
+        delete s.playerId;
+        return s as ElSave['seats'][number];
+      }),
+      current: this.current,
+      turn: this.turn,
+      longest: this.longest,
+      army: this.army,
+      bank: { ...this.bank },
+      deck: [...this.deck],
+      log: this.log,
+      seq: this.seq,
+    };
+  }
+
+  /** Puts a saved game on the board; players then claim their old seats. */
+  private restore(s: ElSave): boolean {
+    clearTimeout(this.autoTimer);
+    this.gameId = s.id;
+    this.settings = s.settings;
+    this.map = { tiles: s.map.tiles, harbors: s.map.harbors, robber: s.robber, pirate: s.pirate };
+    this.robber = s.robber;
+    this.pirate = s.pirate;
+    this.revealed = new Set(s.revealed);
+    this.masked = null;
+    this.buildings = s.buildings;
+    this.routes = s.routes;
+    this.seats = s.seats.map((seat) => ({ ...seat, playerId: '' }));
+    this.current = s.current;
+    this.turn = s.turn;
+    this.longest = s.longest;
+    this.army = s.army;
+    this.bank = s.bank;
+    this.deck = s.deck;
+    this.log = s.log;
+    this.seq = s.seq;
+    this.dice = null;
+    this.placement = null;
+    this.pending = {};
+    this.victims = [];
+    this.freeRoutes = 0;
+    this.devPlayed = false;
+    this.shipMoved = false;
+    this.trade = null;
+    this.winner = null;
+    this.save = s;
+    this.phase = 'claim';
+    return true;
+  }
+
+  private resume(): void {
+    this.phase = 'roll';
+    if (this.seats[this.current].gone) this.nextTurn();
+    this.ctx.sound('start');
   }
 
   /** You can only win on your own turn. */
   private checkWin(): void {
-    if (['setup', 'placement', 'gameOver'].includes(this.phase)) return;
+    if (['setup', 'placement', 'claim', 'gameOver'].includes(this.phase)) return;
     if (this.totalVp(this.current) < this.settings.targetVp) return;
     this.winner = this.current;
     this.phase = 'gameOver';
+    this.save = null;
     this.trade = null;
     this.addLog({ k: 'win', seat: this.current });
     this.ctx.sound('win');

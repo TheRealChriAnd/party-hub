@@ -172,6 +172,11 @@ src/games/<game-id>/  One folder per game (plugin)
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
 - Hands are private: other phones and the TV only see how many cards each player has.
+- **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
+  phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or
+  you stop for the night, the VIP opens Everlands again and taps **Resume** in setup. Each player then
+  taps their old colour on their phone, and the game continues with that turn's roll. The VIP can
+  continue without players who don't come back; their seats are skipped. Winning deletes the save.
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
   added in its own commit and can be switched on/off by the VIP before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.

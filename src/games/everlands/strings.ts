@@ -128,6 +128,18 @@ const en = {
   vipDecides: (name: string) => `${name} decides what happens next.`,
   hand: 'Your hand',
   you: 'you',
+  savedGame: 'Saved game',
+  savedInfo: (turn: number, when: string) => `Turn ${turn} · ${when}`,
+  resume: 'Resume',
+  deleteSave: 'Delete',
+  promptClaim: 'Saved game loaded: pick your colour on your phone',
+  claimTitle: 'Which one were you?',
+  claimHelp: 'Tap your colour from the saved game.',
+  claimTaken: 'taken',
+  claimLeft: 'left the game',
+  claimWaiting: (n: number) => `Waiting for ${n} more…`,
+  claimContinue: 'Continue without the rest',
+  claimCancel: 'Back to setup',
 };
 
 const sv: typeof en = {
@@ -253,6 +265,18 @@ const sv: typeof en = {
   vipDecides: (name) => `${name} bestämmer vad som händer sen.`,
   hand: 'Din hand',
   you: 'du',
+  savedGame: 'Sparat spel',
+  savedInfo: (turn, when) => `Tur ${turn} · ${when}`,
+  resume: 'Fortsätt',
+  deleteSave: 'Radera',
+  promptClaim: 'Sparat spel laddat: välj din färg på telefonen',
+  claimTitle: 'Vem var du?',
+  claimHelp: 'Tryck på din färg från det sparade spelet.',
+  claimTaken: 'tagen',
+  claimLeft: 'lämnade spelet',
+  claimWaiting: (n) => `Väntar på ${n} till…`,
+  claimContinue: 'Fortsätt utan resten',
+  claimCancel: 'Tillbaka till inställningar',
 };
 
 export const STRINGS: Dictionary<typeof en> = { en, sv };

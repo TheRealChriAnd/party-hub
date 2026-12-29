@@ -499,3 +499,71 @@ describe('feature: randomWorld', () => {
     expect(g.pub().seats.every((s) => s.islands.length === 0)).toBe(true);
   });
 });
+
+/** Plays to turn 2 with some cards in hand, then returns the VIP's save. */
+function played() {
+  const g = setup(3, 4);
+  placeAll(g);
+  g.host.seats[g.host.current].hand.ore = 3;
+  g.host.phase = 'main';
+  g.act(g.host.current, { type: 'END_TURN' });
+  const vipSeat = g.host.seats.findIndex((s) => s.playerId === 'p0');
+  const save = g.priv(vipSeat).save!;
+  return { g, save: JSON.parse(JSON.stringify(save)) };
+}
+
+describe('save and load', () => {
+  it('sends the save to the VIP only, at the start of each turn', () => {
+    const { g, save } = played();
+    expect(save.turn).toBe(2);
+    expect(g.host.seats.filter((s) => s.playerId !== 'p0').every((s) => g.host.getPrivateState(s.playerId) && !('save' in g.host.getPrivateState(s.playerId)!))).toBe(true);
+    expect(JSON.stringify(save)).not.toContain('"playerId"');
+  });
+
+  it('a loaded game continues where it was once everyone has claimed a seat', () => {
+    const { g, save } = played();
+    const before = g.pub();
+    const h = setup(3, 9);
+    h.host.handleAction('p0', { type: 'LOAD', save });
+    expect(h.pub().phase).toBe('claim');
+    expect(h.pub().tiles).toEqual(before.tiles);
+    before.seats.forEach((_, i) => h.host.handleAction(`p${(i + 1) % 3}`, { type: 'CLAIM_SEAT', seat: i }));
+    const after = h.pub();
+    expect(after.phase).toBe('roll');
+    expect(after.current).toBe(before.current);
+    expect(after.turn).toBe(2);
+    expect(after.buildings).toEqual(before.buildings);
+    expect(after.seats.map((s) => s.cards)).toEqual(before.seats.map((s) => s.cards));
+    expect(h.host.seats[0].playerId).toBe('p1');
+    expect(h.host.seats[0].hand).toEqual(g.host.seats[0].hand);
+  });
+
+  it('a seat can only be claimed once, and the VIP can go on without missing players', () => {
+    const { save } = played();
+    const h = setup(3, 9);
+    h.host.handleAction('p0', { type: 'LOAD', save });
+    h.host.handleAction('p1', { type: 'CLAIM_SEAT', seat: 0 });
+    h.host.handleAction('p2', { type: 'CLAIM_SEAT', seat: 0 });
+    expect(h.host.seats[0].playerId).toBe('p1');
+    h.host.handleAction('p0', { type: 'RESUME' });
+    expect(h.pub().phase).toBe('claim');
+    h.host.handleAction('p2', { type: 'CLAIM_SEAT', seat: 2 });
+    h.host.handleAction('p0', { type: 'RESUME' });
+    expect(h.pub().phase).toBe('roll');
+    expect(h.pub().seats[1].gone).toBe(true);
+    expect(h.pub().seats[h.pub().current].gone).toBe(false);
+  });
+
+  it('rejects broken saves and forgets the save when the game is won', () => {
+    const { g, save } = played();
+    const h = setup(3, 9);
+    h.host.handleAction('p0', { type: 'LOAD', save: { ...save, seats: 'nope' } });
+    h.host.handleAction('p0', { type: 'LOAD', save: { ...save, robber: 9999 } });
+    expect(h.pub().phase).toBe('setup');
+    g.host.settings.targetVp = 2; // everyone already has two villages
+    g.host.phase = 'main';
+    g.act(g.host.current, { type: 'END_TURN' });
+    expect(g.pub().phase).toBe('gameOver');
+    expect(g.priv(g.host.seats.findIndex((s) => s.playerId === 'p0')).save).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, Dices, Eye, Hammer, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Shuffle, Trophy, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Dices, Eye, Hammer, History, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Shuffle, Trash2, Trophy, X } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { PlayerInfo } from '../../core/protocol';
 import { playSound, unlockAudio } from '../../core/sound';
@@ -10,9 +10,10 @@ import { ResourceIcon } from './icons';
 import {
   COSTS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
   cardKinds, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
-  type Card, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
+  type Card, type DevCard, type ElAction, type ElSave, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
 import { PanZoom } from './PanZoom';
+import { SAVE_KEY } from './save';
 import { Cards, Dice, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
@@ -101,6 +102,95 @@ function ResourceChoice({ onPick, disabled }: { onPick(r: Resource): void; disab
   );
 }
 
+function readSave(): ElSave | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as ElSave | null;
+    return s?.v === 1 && Array.isArray(s.seats) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function SavedGame({ lang, act }: { lang: string; act(a: ElAction): void }) {
+  const t = useT(STRINGS);
+  const [save, setSave] = useState(readSave);
+  if (!save) return null;
+  const when = new Date(save.savedAt).toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <Section title={t.savedGame}>
+      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+        {save.seats.map((s, i) => (
+          <span key={i} className={`inline-flex items-center gap-1.5 text-sm ${s.gone ? 'text-white/35 line-through' : ''}`}>
+            <span className="size-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+            {s.name}
+          </span>
+        ))}
+      </div>
+      <div className="text-sm text-white/50">{t.savedInfo(save.turn, when)}</div>
+      <div className="flex gap-2">
+        <button
+          className="btn btn-secondary px-4 py-3"
+          onClick={() => {
+            localStorage.removeItem(SAVE_KEY);
+            setSave(null);
+          }}
+        >
+          <Trash2 className="size-4" /> {t.deleteSave}
+        </button>
+        <button className="btn btn-primary flex-1 py-3" onClick={() => act({ type: 'LOAD', save })}>
+          <History className="size-4" /> {t.resume}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+function Claim({ state, lobby, me, act }: { state: ElPublicState; lobby: PhoneGameProps['lobby']; me: PlayerInfo; act(a: ElAction): void }) {
+  const t = useT(STRINGS);
+  const names = seatNames(state, lobby);
+  const claimed = state.seats.filter((s) => s.playerId).length;
+  const open = state.seats.filter((s) => !s.gone && !s.playerId).length;
+  return (
+    <div className="animate-enter flex flex-1 flex-col gap-4">
+      <div className="flex flex-col items-center gap-1 pt-2 text-center">
+        <History className="size-9 text-accent" strokeWidth={1.5} />
+        <div className="text-2xl font-semibold tracking-tight">{t.claimTitle}</div>
+        <div className="text-sm text-white/50">{t.claimHelp}</div>
+      </div>
+      <div className="flex flex-col gap-2">
+        {state.seats.map((s, i) => {
+          const mine = s.playerId === me.id;
+          return (
+            <button
+              key={i}
+              disabled={s.gone || (!!s.playerId && !mine)}
+              onClick={() => act({ type: 'CLAIM_SEAT', seat: i })}
+              aria-pressed={mine}
+              className="card btn flex items-center justify-start gap-3 p-4 text-left transition-all duration-300"
+              style={mine ? { borderColor: s.color, boxShadow: `0 0 1.5rem ${s.color}40` } : undefined}
+            >
+              <span className="size-5 rounded-full" style={{ backgroundColor: s.color }} />
+              <span className="flex-1 text-lg font-medium">{s.gone ? s.name : names[i]}</span>
+              <span className="text-sm text-white/45">
+                {mine ? <Check className="size-5 text-accent" /> : s.gone ? t.claimLeft : s.playerId ? t.claimTaken : ''}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {open > 0 && <Waiting text={t.claimWaiting(open)} />}
+      {me.isVip && (
+        <div className="mt-auto flex flex-col gap-2">
+          {open > 0 && (
+            <button className="btn btn-primary py-3" disabled={claimed < 2} onClick={() => act({ type: 'RESUME' })}>{t.claimContinue}</button>
+          )}
+          <button className="btn btn-secondary py-3" onClick={() => act({ type: 'CANCEL_LOAD' })}>{t.claimCancel}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Setup({ state, lobby, me, act }: { state: ElPublicState; lobby: PhoneGameProps['lobby']; me: PlayerInfo; act(a: ElAction): void }) {
   const t = useT(STRINGS);
   const connected = lobby.players.filter((p) => p.connected).length;
@@ -112,11 +202,15 @@ function Setup({ state, lobby, me, act }: { state: ElPublicState; lobby: PhoneGa
         <MapIcon className="size-12 text-accent" strokeWidth={1.5} />
         <div className="text-2xl font-semibold tracking-tight">{t.title}</div>
         <div className="text-white/55">{vip ? t.vipSetsUp(vip.name) : ''}</div>
+        <div className="w-full text-left">
+          <SavedGame lang={lobby.lang} act={act} />
+        </div>
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-4">
+      <SavedGame lang={lobby.lang} act={act} />
       <Section title={t.pointsToWin}>
         <div className="flex flex-wrap gap-2">
           {TARGET_VP_OPTIONS.map((n) => (
@@ -628,8 +722,24 @@ function Waiting({ text }: { text: string }) {
 export default function EverlandsPhone({ state, privateState, lobby, me, sendAction }: PhoneGameProps<ElPublicState, ElPrivateState>) {
   const t = useT(STRINGS);
   const act = (a: ElAction) => sendAction(a);
+  const save = privateState?.save;
+  const savedKey = useRef<string>(undefined);
+
+  // The VIP's phone keeps the latest save (taken at the start of every turn).
+  useEffect(() => {
+    const key = save ? `${save.id}|${save.savedAt}` : String(save);
+    if (save === undefined || key === savedKey.current) return;
+    savedKey.current = key;
+    try {
+      if (save) localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      else localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // Storage full or blocked (private mode): the game just isn't saved.
+    }
+  }, [save]);
 
   if (state.phase === 'setup') return <Setup state={state} lobby={lobby} me={me} act={act} />;
+  if (state.phase === 'claim') return <Claim state={state} lobby={lobby} me={me} act={act} />;
 
   const names = seatNames(state, lobby);
   if (state.phase === 'gameOver') {
