@@ -128,7 +128,7 @@ export interface ElPublicState {
   turn: number;
   dice: { values: [number, number]; seq: number } | null;
   /** During placement: the village just placed (waiting for its road/ship), else null. */
-  placement: { round: 1 | 2; vertex: number | null } | null;
+  placement: { round: 1 | 2; vertex: number | null; /** Placed by the host (feature autoPlace). */ auto?: boolean } | null;
   /** Discard or gold picks still owed, per seat. */
   pending: Record<number, number>;
   victims: number[];
@@ -369,4 +369,63 @@ export function validRoutes(view: BoardView, seat: number, ship: boolean, from?:
 
 export function rollProbability(n: number | null): number {
   return n == null ? 0 : 6 - Math.abs(7 - n);
+}
+
+// ---------- automatic starting placement (feature "autoPlace") ----------
+
+/** How good a corner is to settle on: expected production plus a bonus for resources the seat lacks. */
+export function spotValue(view: BoardView, v: number, have: ReadonlySet<Resource> = new Set()): number {
+  const kinds = new Set<Resource>();
+  let value = 0;
+  for (const h of geometryFor(view.tiles).vertices[v].hexes) {
+    const tile = view.tiles[h];
+    if (h === view.robber) continue;
+    const pips = rollProbability(tile.number);
+    const r = TERRAIN_RESOURCE[tile.terrain];
+    if (tile.terrain === 'gold') value += pips * 1.2;
+    else if (r) {
+      value += pips;
+      if (!have.has(r)) kinds.add(r);
+    }
+  }
+  return value + kinds.size * 1.5;
+}
+
+function pickBest<T>(items: readonly T[], score: (x: T) => number): T | undefined {
+  let best: T | undefined;
+  let top = -Infinity;
+  for (const x of items) {
+    const s = score(x);
+    if (s > top) [best, top] = [x, s];
+  }
+  return best;
+}
+
+/** The best free starting corner for a seat, with a little randomness so drafts differ. */
+export function autoSettlement(view: BoardView, seat: number, random: () => number): number | undefined {
+  const geo = geometryFor(view.tiles);
+  const have = new Set<Resource>();
+  for (const [v, b] of Object.entries(view.buildings)) {
+    if (b.seat !== seat) continue;
+    for (const h of geo.vertices[Number(v)].hexes) {
+      const r = TERRAIN_RESOURCE[view.tiles[h].terrain];
+      if (r) have.add(r);
+    }
+  }
+  return pickBest(validSettlements(view, seat, true), (v) => spotValue(view, v, have) + random() * 1.5);
+}
+
+/** A road (or a ship if no road fits) from the village at `from`, pointing toward the best spot for a later village. */
+export function autoRoute(view: BoardView, seat: number, from: number, random: () => number): { e: number; ship: boolean } | undefined {
+  const geo = geometryFor(view.tiles);
+  const roads = validRoutes(view, seat, false, from);
+  const ship = roads.length === 0;
+  const edges = ship ? validRoutes(view, seat, true, from) : roads;
+  const ahead = (e: number) => {
+    const far = geo.edges[e].v.find((x) => x !== from) ?? from;
+    const next = geo.vertices[far].neighbours.filter((n) => n !== from && canPlaceSettlement(view, seat, n, true));
+    return Math.max(0, ...next.map((n) => spotValue(view, n))) + random() * 0.5;
+  };
+  const e = pickBest(edges, ahead);
+  return e === undefined ? undefined : { e, ship };
 }

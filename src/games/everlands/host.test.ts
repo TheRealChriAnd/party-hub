@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PlayerInfo } from '../../core/protocol';
 import type { GameHostContext } from '../types';
 import { buildGeometry, type HexCoord } from './hex';
@@ -265,5 +265,33 @@ describe('Everlands host', () => {
     }
     g.act(0, { type: 'END_TURN' });
     expect(g.pub().current).toBe(2);
+  });
+});
+
+describe('feature: autoPlace', () => {
+  it('drafts two villages and routes per seat, then starts the first turn', () => {
+    vi.useFakeTimers();
+    try {
+      const g = setup(4, 7);
+      g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'autoPlace', on: true });
+      begin(g);
+      const s = g.pub();
+      expect(s.placement?.auto).toBe(true);
+      const v = validSettlements(g.host.view(), s.current, true)[0];
+      g.act(s.current, { type: 'PLACE_SETTLEMENT', v });
+      expect(Object.keys(g.pub().buildings)).toHaveLength(0);
+
+      vi.runAllTimers();
+      const done = g.pub();
+      expect(done.phase).toBe('roll');
+      expect(done.placement).toBeNull();
+      for (let seat = 0; seat < 4; seat++) {
+        expect(Object.values(done.buildings).filter((b) => b.seat === seat)).toHaveLength(2);
+        expect(Object.values(done.routes).filter((r) => r.seat === seat)).toHaveLength(2);
+        expect(handTotal(g.priv(seat).hand)).toBeGreaterThan(0);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

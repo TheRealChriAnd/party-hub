@@ -13,7 +13,7 @@ export function seatNames(state: ElPublicState, lobby: LobbyState): string[] {
 export function promptFor(state: ElPublicState, t: T, names: string[]): string {
   const name = names[state.current] ?? '';
   switch (state.phase) {
-    case 'placement': return t.promptPlacement(name, state.placement?.round ?? 1);
+    case 'placement': return state.placement?.auto ? t.promptAutoPlacement : t.promptPlacement(name, state.placement?.round ?? 1);
     case 'roll': return t.promptRoll(name);
     case 'discard': return t.promptDiscard;
     case 'robber': return t.promptRobber(name);

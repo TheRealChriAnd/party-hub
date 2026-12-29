@@ -437,7 +437,9 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   // What can be tapped on the board right now?
   let target: { kind: PickKind; ids: number[] } | null = null;
   let hint = '';
-  if (myTurn) {
+  if (state.placement?.auto) {
+    hint = t.autoPlacing;
+  } else if (myTurn) {
     if (state.phase === 'placement') {
       const from = state.placement?.vertex;
       if (from == null) {
@@ -524,6 +526,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
     panel = pendingMine
       ? <Picker key={state.log.length} title={t.goldTitle(count)} count={count} limit={state.bank} onDone={(h) => act({ type: 'PICK_GOLD', hand: h })} />
       : <Waiting text={t.promptGold} />;
+  } else if (state.placement?.auto) {
+    panel = null;
   } else if (!myTurn) {
     panel = state.trade && state.trade.seat !== seat
       ? <OfferCard state={state} names={names} seat={seat} hand={priv.hand} act={act} />

@@ -169,6 +169,9 @@ src/games/<game-id>/  One folder per game (plugin)
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
   added in its own commit and can be switched on/off by the VIP before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
+  - **Auto-placed start:** the starting villages and roads are placed automatically in the usual
+    snake order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
+    randomness. The TV shows each piece landing, then the first player rolls.
 
 ## Security & privacy
 

@@ -5,11 +5,15 @@ import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
 import {
   COSTS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
-  canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
+  autoRoute, autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
   type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type TradeOffer,
 } from './rules';
+
+/** Pace of the automatic starting draft, so the TV can show each piece landing. */
+const AUTO_FIRST_MS = 1500;
+const AUTO_STEP_MS = 650;
 
 interface Seat {
   playerId: string;
@@ -64,6 +68,7 @@ export class EverlandsHost implements GameHost {
   private placementOrder: number[] = [];
   private placementStep = 0;
   private afterRobber: 'roll' | 'main' = 'main';
+  private autoTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private ctx: GameHostContext,
@@ -74,7 +79,9 @@ export class EverlandsHost implements GameHost {
     this.pirate = this.map.pirate;
   }
 
-  dispose(): void {}
+  dispose(): void {
+    clearTimeout(this.autoTimer);
+  }
 
   private newMap(count = this.ctx.players().length): GeneratedMap {
     return generateMap(Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count)), this.random);
@@ -264,10 +271,10 @@ export class EverlandsHost implements GameHost {
         }
         break;
       case 'PLACE_SETTLEMENT':
-        if (mine && Number.isInteger(a.v)) ok = this.placeSettlement(seat, a.v);
+        if (mine && !this.placement?.auto && Number.isInteger(a.v)) ok = this.placeSettlement(seat, a.v);
         break;
       case 'PLACE_ROUTE':
-        if (mine && Number.isInteger(a.e) && typeof a.ship === 'boolean') ok = this.placeRoute(seat, a.e, a.ship);
+        if (mine && !this.placement?.auto && Number.isInteger(a.e) && typeof a.ship === 'boolean') ok = this.placeRoute(seat, a.e, a.ship);
         break;
       case 'BUILD_CITY':
         if (mine && this.phase === 'main' && Number.isInteger(a.v) && canBuildCity(this.view(), seat, a.v) && this.seats[seat].left.cities > 0 && this.pay(seat, 'city')) {
@@ -382,9 +389,10 @@ export class EverlandsHost implements GameHost {
     this.placementOrder = [...Array(n).keys(), ...[...Array(n).keys()].reverse()];
     this.placementStep = 0;
     this.current = this.placementOrder[0];
-    this.placement = { round: 1, vertex: null };
+    this.placement = { round: 1, vertex: null, auto: this.settings.features.autoPlace || undefined };
     this.phase = 'placement';
     this.ctx.sound('start');
+    if (this.placement.auto) this.scheduleAuto(AUTO_FIRST_MS);
     return true;
   }
 
@@ -481,9 +489,32 @@ export class EverlandsHost implements GameHost {
         return;
       }
       this.current = this.placementOrder[this.placementStep];
-      this.placement = { round: this.placementStep < this.seats.length ? 1 : 2, vertex: null };
+      this.placement = { round: this.placementStep < this.seats.length ? 1 : 2, vertex: null, auto: this.placement?.auto };
       if (!this.seats[this.current].gone) return;
     }
+  }
+
+  private scheduleAuto(ms: number): void {
+    clearTimeout(this.autoTimer);
+    this.autoTimer = setTimeout(() => this.autoStep(), ms);
+  }
+
+  /** One piece of the automatic starting draft; reschedules itself until placement is over. */
+  private autoStep(): void {
+    if (this.phase !== 'placement' || !this.placement?.auto) return;
+    const seat = this.current;
+    const from = this.placement.vertex;
+    if (from === null) {
+      const v = autoSettlement(this.view(), seat, this.random);
+      if (v === undefined) this.advancePlacement();
+      else this.placeSettlement(seat, v);
+    } else {
+      const route = autoRoute(this.view(), seat, from, this.random);
+      if (route === undefined) this.advancePlacement();
+      else this.placeRoute(seat, route.e, route.ship);
+    }
+    this.ctx.update();
+    if (this.phase === 'placement') this.scheduleAuto(AUTO_STEP_MS);
   }
 
   private roll(seat: number): boolean {

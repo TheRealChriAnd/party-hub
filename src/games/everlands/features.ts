@@ -13,7 +13,22 @@ export interface Feature {
   text: Record<Lang, { name: string; description: string }>;
 }
 
-export const FEATURES: Feature[] = [];
+export const FEATURES: Feature[] = [
+  {
+    id: 'autoPlace',
+    defaultOn: false,
+    text: {
+      en: {
+        name: 'Auto-placed start',
+        description: 'The starting villages and roads are placed for everyone in a fair draft, so the game starts right away.',
+      },
+      sv: {
+        name: 'Automatisk start',
+        description: 'Startbyar och vägar placeras åt alla i en rättvis turordning, så spelet kommer igång direkt.',
+      },
+    },
+  },
+];
 
 export function defaultFeatures(): Record<string, boolean> {
   return Object.fromEntries(FEATURES.map((f) => [f.id, f.defaultOn]));
