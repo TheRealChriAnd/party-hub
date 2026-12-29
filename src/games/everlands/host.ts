@@ -15,6 +15,8 @@ import {
 /** Pace of the automatic starting draft, so the TV can show each piece landing. */
 const AUTO_FIRST_MS = 1500;
 const AUTO_STEP_MS = 650;
+/** Feature "scouting": chance that a new road/ship finds a card. */
+export const SCOUT_CHANCE = 0.5;
 
 interface Seat {
   playerId: string;
@@ -554,6 +556,7 @@ export class EverlandsHost implements GameHost {
     this.ctx.sound('build');
     this.revealAround(seat, geometryFor(this.map.tiles).edges[e].v);
     this.updateLongest();
+    if (this.settings.features.scouting) this.scout(seat, e);
     if (this.phase === 'roadBuilding') {
       this.freeRoutes--;
       if (this.freeRoutes === 0 || !this.anyFreeRoute(seat)) {
@@ -562,6 +565,29 @@ export class EverlandsHost implements GameHost {
       }
     }
     return true;
+  }
+
+  /** Feature "scouting": sometimes a new road/ship turns up a card from a tile beside it. */
+  private scout(seat: number, e: number): void {
+    if (this.random() >= SCOUT_CHANCE) return;
+    const fish = !!this.settings.features.fish;
+    const sources = geometryFor(this.map.tiles).edges[e].hexes.filter((h) => {
+      const { terrain } = this.map.tiles[h];
+      if (h === this.robber || h === this.pirate) return false;
+      return terrain === 'gold' || !!TERRAIN_RESOURCE[terrain] || (fish && terrain === 'sea');
+    });
+    if (!sources.length) return;
+    const hex = sources[Math.floor(this.random() * sources.length)];
+    const { terrain } = this.map.tiles[hex];
+    let card: Card | undefined = terrain === 'sea' ? 'fish' : TERRAIN_RESOURCE[terrain];
+    if (terrain === 'gold') {
+      const left = RESOURCES.filter((r) => this.bank[r] > 0);
+      card = left[Math.floor(this.random() * left.length)];
+    }
+    if (!card || this.bank[card] <= 0) return;
+    this.bank[card]--;
+    this.seats[seat].hand[card]++;
+    this.addLog({ k: 'find', seat, hex, card });
   }
 
   private anyFreeRoute(seat: number): boolean {

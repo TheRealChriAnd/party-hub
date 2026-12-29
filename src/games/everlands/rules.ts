@@ -129,6 +129,8 @@ export type LogEntry = { seq: number } & (
   | { k: 'island'; seat: number }
   /** Fog lifted from these tiles; got is the discovery reward. */
   | { k: 'discover'; seat: number; hexes: number[]; got: Partial<Hand> }
+  /** Feature "scouting": a new road/ship turned up a card from this tile. */
+  | { k: 'find'; seat: number; hex: number; card: Card }
   | { k: 'longest'; seat: number | null }
   | { k: 'army'; seat: number }
   | { k: 'shortage'; resource: Card }

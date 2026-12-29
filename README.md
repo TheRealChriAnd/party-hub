@@ -197,6 +197,10 @@ src/games/<game-id>/  One folder per game (plugin)
   - **Metropolis:** a third building level. Upgrade one of your cities for 1 timber, 1 clay,
     2 grain and 3 ore (the city piece returns to your supply). A metropolis collects 3 cards per
     roll (fish too) and is worth 3 VP. Max 3 per player.
+  - **Scouting:** every road or ship you build (including free ones from Road Building) has a
+    50% chance to find 1 card from one of the two tiles beside it. Sea gives fish only with
+    *Fish*, gold gives any card, and tiles under the bandit or pirate give nothing. Works with
+    or without fog.
 
 ## Security & privacy
 

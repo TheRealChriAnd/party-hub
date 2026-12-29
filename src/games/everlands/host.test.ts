@@ -5,7 +5,7 @@ import { buildGeometry, type HexCoord } from './hex';
 import { EverlandsHost } from './host';
 import { generateMap } from './maps';
 import {
-  canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, validRoutes, validSettlements,
+  TERRAIN_RESOURCE, canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, validRoutes, validSettlements,
   type ElAction, type ElPrivateState, type Hand,
 } from './rules';
 
@@ -565,5 +565,52 @@ describe('save and load', () => {
     g.act(g.host.current, { type: 'END_TURN' });
     expect(g.pub().phase).toBe('gameOver');
     expect(g.priv(g.host.seats.findIndex((s) => s.playerId === 'p0')).save).toBeNull();
+  });
+});
+
+/** A road the current player can build next to a resource tile, and that tile. */
+function roadSpot(scouting: boolean) {
+  const g = setup(3, 5);
+  g.host.settings.features.scouting = scouting;
+  placeAll(g);
+  const seat = g.host.current;
+  g.host.phase = 'main';
+  g.host.seats[seat].hand = hand({ timber: 1, clay: 1 });
+  const geo = geometryFor(g.host.map.tiles);
+  const producing = (h: number) => !!TERRAIN_RESOURCE[g.host.map.tiles[h].terrain] && h !== g.host.robber;
+  const e = validRoutes(g.host.view(), seat, false).find((x) => geo.edges[x].hexes.filter(producing).length === 1)!;
+  const hex = geo.edges[e].hexes.find(producing)!;
+  return { g, seat, e, hex, card: TERRAIN_RESOURCE[g.host.map.tiles[hex].terrain]! };
+}
+
+describe('feature: scouting', () => {
+  it('a lucky road finds a card from the tile beside it', () => {
+    const { g, seat, e, hex, card } = roadSpot(true);
+    const bank = g.host.bank[card];
+    g.rng.next = () => 0;
+    g.act(seat, { type: 'PLACE_ROUTE', e, ship: false });
+    expect(handTotal(g.priv(seat).hand)).toBe(1);
+    expect(g.priv(seat).hand[card]).toBe(1);
+    expect(g.host.bank[card]).toBe(bank - 1 + (card === 'timber' || card === 'clay' ? 1 : 0));
+    expect(g.pub().log.at(-1)).toMatchObject({ k: 'find', seat, hex, card });
+  });
+
+  it('finds nothing on an unlucky roll, when blocked by the bandit, or with the rule off', () => {
+    let s = roadSpot(true);
+    s.g.rng.next = () => 0.99;
+    s.g.act(s.seat, { type: 'PLACE_ROUTE', e: s.e, ship: false });
+    expect(handTotal(s.g.priv(s.seat).hand)).toBe(0);
+
+    s = roadSpot(true);
+    s.g.host.robber = s.hex;
+    s.g.rng.next = () => 0;
+    s.g.act(s.seat, { type: 'PLACE_ROUTE', e: s.e, ship: false });
+    expect(handTotal(s.g.priv(s.seat).hand)).toBe(0);
+
+    s = roadSpot(false);
+    s.g.rng.next = () => 0;
+    s.g.act(s.seat, { type: 'PLACE_ROUTE', e: s.e, ship: false });
+    expect(handTotal(s.g.priv(s.seat).hand)).toBe(0);
+    expect(s.g.pub().log.some((x) => x.k === 'find')).toBe(false);
   });
 });

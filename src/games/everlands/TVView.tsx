@@ -241,6 +241,16 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
         later(700, () => setFlights((f) => [...f, ...plan]));
         later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
         later(700 + plan.length * 120 + FLIGHT_MS + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'find') {
+        const { seq, seat, hex, card } = e;
+        const text = `${names[seat] ?? ''} ${t.found(t.resources[card].toLowerCase())}`;
+        later(1400, () => {
+          setToast({ seq, seat, text });
+          setPayout({ seq, gains: { [seat]: 1 }, landed: {} });
+          setFlights((f) => [...f, { id: ++flightIds, hex, seat, resource: card, delay: 300 }]);
+        });
+        later(4600, () => setToast((x) => (x?.seq === seq ? null : x)));
+        later(1400 + 300 + FLIGHT_MS + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
       }
     }
   }, [state, later, names, t]);

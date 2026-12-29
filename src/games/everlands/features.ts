@@ -84,6 +84,20 @@ export const FEATURES: Feature[] = [
       },
     },
   },
+  {
+    id: 'scouting',
+    defaultOn: false,
+    text: {
+      en: {
+        name: 'Scouting',
+        description: 'Each road or ship you build has a 50% chance to find 1 card from one of the two tiles beside it (sea gives fish with Fishing, gold any resource). The bandit and pirate block their tile.',
+      },
+      sv: {
+        name: 'Spaning',
+        description: 'Varje väg eller skepp du bygger har 50 % chans att hitta 1 kort från en av de två rutorna bredvid (hav ger fisk med Fiske, guld valfri resurs). Rövaren och piraten blockerar sin ruta.',
+      },
+    },
+  },
 ];
 
 export function defaultFeatures(): Record<string, boolean> {
