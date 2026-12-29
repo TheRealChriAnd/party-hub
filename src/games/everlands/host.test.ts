@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest';
+import type { PlayerInfo } from '../../core/protocol';
+import type { GameHostContext } from '../types';
+import { buildGeometry, type HexCoord } from './hex';
+import { EverlandsHost } from './host';
+import { generateMap } from './maps';
+import {
+  geometryFor, handTotal, longestRoute, movableShips, validRoutes, validSettlements,
+  type ElAction, type ElPrivateState, type Hand,
+} from './rules';
+
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hexagon(radius: number): HexCoord[] {
+  const out: HexCoord[] = [];
+  for (let q = -radius; q <= radius; q++) {
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) out.push({ q, r });
+  }
+  return out;
+}
+
+function setup(count = 3, seed = 1) {
+  const players: PlayerInfo[] = Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `P${i}`, connected: true, isVip: i === 0, colorIdx: i }));
+  const ctx: GameHostContext = { players: () => players, update: () => {}, sound: () => {}, now: () => 0 };
+  const rng = { next: seeded(seed) };
+  const host = new EverlandsHost(ctx, () => rng.next());
+  const pub = () => host.getPublicState();
+  const priv = (seat: number) => host.getPrivateState(host.seats[seat].playerId) as ElPrivateState;
+  const act = (seat: number, a: ElAction) => host.handleAction(host.seats[seat].playerId, a);
+  return { host, players, pub, priv, act, rng };
+}
+
+/** Plays both placement rounds with the first valid spots. */
+function placeAll(g: ReturnType<typeof setup>) {
+  begin(g);
+  while (g.pub().phase === 'placement') {
+    const s = g.pub();
+    const v = validSettlements(g.host.view(), s.current, true)[0];
+    g.act(s.current, { type: 'PLACE_SETTLEMENT', v });
+    const e = validRoutes(g.host.view(), s.current, false, v)[0];
+    g.act(s.current, { type: 'PLACE_ROUTE', e, ship: false });
+  }
+}
+
+function begin(g: ReturnType<typeof setup>) {
+  g.host.handleAction('p0', { type: 'BEGIN' });
+}
+
+const hand = (h: Partial<Hand>): Hand => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, ...h });
+
+describe('hex geometry', () => {
+  it('a 19-hex island has 54 corners and 72 sides', () => {
+    const g = buildGeometry(hexagon(2));
+    expect(g.vertices).toHaveLength(54);
+    expect(g.edges).toHaveLength(72);
+    expect(g.vertices.every((v) => v.neighbours.length >= 2 && v.neighbours.length <= 3)).toBe(true);
+  });
+});
+
+describe('map generation', () => {
+  it.each([[4, 19, 13, 4, 9], [6, 30, 22, 6, 11]])('%i players: home %i, islands %i in %i groups, %i harbors', (players, home, outer, groups, harborCount) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const map = generateMap(players, seeded(seed));
+      const land = map.tiles.filter((t) => t.terrain !== 'sea');
+      expect(land.filter((t) => t.island === 0)).toHaveLength(home);
+      expect(land.filter((t) => t.island > 0)).toHaveLength(outer);
+      expect(new Set(land.map((t) => t.island)).size).toBe(groups + 1);
+      expect(map.tiles[map.robber].terrain).toBe('desert');
+      expect(map.tiles[map.pirate].terrain).toBe('sea');
+
+      const geo = buildGeometry(map.tiles);
+      const hot = (i: number) => map.tiles[i].number === 6 || map.tiles[i].number === 8;
+      expect(map.tiles.some((_, i) => hot(i) && geo.hexNeighbours[i].some(hot))).toBe(false);
+
+      expect(map.harbors).toHaveLength(harborCount);
+      const harborVertices = map.harbors.flatMap((h) => geo.edges[h.edge].v);
+      expect(new Set(harborVertices).size).toBe(harborVertices.length);
+    }
+  });
+});
+
+describe('Everlands host', () => {
+  it('places in snake order and pays out for the second village', () => {
+    const g = setup(3);
+    begin(g);
+    const order: number[] = [];
+    while (g.pub().phase === 'placement') {
+      const s = g.pub();
+      order.push(s.current);
+      const v = validSettlements(g.host.view(), s.current, true)[0];
+      // Can't place a road before the village.
+      g.act(s.current, { type: 'PLACE_ROUTE', e: 0, ship: false });
+      expect(g.pub().placement?.vertex).toBeNull();
+      g.act(s.current, { type: 'PLACE_SETTLEMENT', v });
+      g.act(s.current, { type: 'PLACE_ROUTE', e: validRoutes(g.host.view(), s.current, false, v)[0], ship: false });
+    }
+    expect(order).toEqual([0, 1, 2, 2, 1, 0]);
+    expect(g.pub().phase).toBe('roll');
+    expect(g.pub().current).toBe(0);
+    const cards = g.pub().seats.map((s) => s.cards);
+    expect(cards.reduce((a, b) => a + b)).toBeGreaterThan(0);
+    // Distance rule: no two villages next to each other.
+    const geo = geometryFor(g.pub().tiles);
+    for (const v of Object.keys(g.pub().buildings).map(Number)) {
+      expect(geo.vertices[v].neighbours.some((n) => g.pub().buildings[n])).toBe(false);
+    }
+  });
+
+  it('only the current player may act, and only after rolling', () => {
+    const g = setup(3);
+    placeAll(g);
+    g.act(1, { type: 'ROLL' });
+    expect(g.pub().dice).toBeNull();
+    g.act(0, { type: 'END_TURN' });
+    expect(g.pub().current).toBe(0);
+  });
+
+  it('shares out production, but nobody gets a resource the bank cannot cover', () => {
+    const g = setup(3);
+    placeAll(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const forest = h.map.tiles.findIndex((t) => t.terrain === 'forest' && t.island === 0);
+    h.robber = h.map.tiles.findIndex((t) => t.terrain === 'desert');
+    h.buildings = {};
+    const [v1, , v3] = geo.hexCorners[forest];
+    h.buildings[v1] = { seat: 0, city: true };
+    h.buildings[v3] = { seat: 1, city: false };
+    for (const s of h.seats) s.hand = hand({});
+    h.bank.timber = 3;
+    h.produce(h.map.tiles[forest].number!);
+    expect(h.seats[0].hand.timber).toBe(2);
+    expect(h.seats[1].hand.timber).toBe(1);
+
+    h.bank.timber = 2;
+    h.produce(h.map.tiles[forest].number!);
+    expect(h.seats[0].hand.timber).toBe(2);
+    expect(g.pub().log.at(-1)).toMatchObject({ k: 'shortage', resource: 'timber' });
+  });
+
+  it('a 7 makes big hands discard half, then the bandit moves and steals', () => {
+    const g = setup(3, 3);
+    placeAll(g);
+    const h = g.host;
+    h.seats[1].hand = hand({ timber: 5, ore: 4 });
+    h.seats[0].hand = hand({});
+    const rolls = [0.5, 0.4]; // 4 + 3 = 7
+    g.rng.next = () => rolls.shift() ?? 0;
+    g.act(0, { type: 'ROLL' });
+    expect(g.pub().phase).toBe('discard');
+    expect(g.pub().pending).toEqual({ 1: 4 });
+    g.act(1, { type: 'DISCARD', hand: { timber: 3 } });
+    expect(g.pub().phase).toBe('discard');
+    g.act(1, { type: 'DISCARD', hand: { timber: 2, ore: 2 } });
+    expect(handTotal(h.seats[1].hand)).toBe(5);
+    expect(g.pub().phase).toBe('robber');
+
+    const target = Object.entries(h.buildings).find(([, b]) => b.seat === 1)![0];
+    const hex = geometryFor(h.map.tiles).vertices[Number(target)].hexes.find((x) => h.map.tiles[x].terrain !== 'sea' && x !== h.robber)!;
+    g.act(0, { type: 'MOVE_ROBBER', hex });
+    expect(h.robber).toBe(hex);
+    expect(['steal', 'main']).toContain(g.pub().phase);
+    if (g.pub().phase === 'steal') g.act(0, { type: 'STEAL', seat: 1 });
+    expect(handTotal(h.seats[0].hand)).toBe(1);
+    expect(g.pub().phase).toBe('main');
+  });
+
+  it('longest route needs 5 pieces and is cut by an opponent village', () => {
+    const g = setup(3);
+    begin(g);
+    const h = g.host;
+    h.phase = 'main';
+    const geo = geometryFor(h.map.tiles);
+    // Walk a straight-ish path of 6 land edges from a home-island vertex.
+    const start = validSettlements(h.view(), 0, true)[0];
+    h.buildings[start] = { seat: 0, city: false };
+    const path: number[] = [];
+    let at = start;
+    const seen = new Set([start]);
+    while (path.length < 6) {
+      const e = geo.vertices[at].edges.find((x) => !path.includes(x) && geo.edges[x].hexes.some((t) => h.map.tiles[t].terrain !== 'sea') && !seen.has(geo.edges[x].v.find((v) => v !== at)!))!;
+      path.push(e);
+      at = geo.edges[e].v.find((v) => v !== at)!;
+      seen.add(at);
+    }
+    path.forEach((e) => (h.routes[e] = { seat: 0, ship: false, builtTurn: 0 }));
+    expect(longestRoute(h.view(), 0)).toBe(6);
+    const middle = geo.edges[path[2]].v.find((v) => geo.edges[path[3]].v.includes(v))!;
+    h.buildings[middle] = { seat: 1, city: false };
+    expect(longestRoute(h.view(), 0)).toBe(3);
+  });
+
+  it('ships join roads only at a building and move only from an open end', () => {
+    const g = setup(3);
+    begin(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const coastal = geo.vertices.findIndex((v, i) =>
+      v.hexes.length === 3 && v.hexes.some((t) => h.map.tiles[t].island === 0) && v.hexes.some((t) => h.map.tiles[t].terrain === 'sea') && validSettlements(h.view(), 0, true).includes(i));
+    h.buildings[coastal] = { seat: 0, city: false };
+    const ships = validRoutes(h.view(), 0, true, coastal);
+    expect(ships.length).toBeGreaterThan(0);
+    h.routes[ships[0]] = { seat: 0, ship: true, builtTurn: 1 };
+    h.turn = 1;
+    expect(movableShips(h.view(), 0, 1)).toEqual([]); // built this turn
+    h.turn = 2;
+    expect(movableShips(h.view(), 0, 2)).toEqual([ships[0]]);
+    // A road can't continue from the far end of the ship.
+    const far = geo.edges[ships[0]].v.find((v) => v !== coastal)!;
+    const roadsFromFar = geo.vertices[far].edges.filter((e) => e !== ships[0] && validRoutes(h.view(), 0, false).includes(e));
+    expect(roadsFromFar).toEqual([]);
+  });
+
+  it('player trades swap cards when another player accepts', () => {
+    const g = setup(3);
+    placeAll(g);
+    const h = g.host;
+    h.phase = 'main';
+    h.seats[0].hand = hand({ ore: 2 });
+    h.seats[1].hand = hand({ wool: 1 });
+    g.act(0, { type: 'OFFER_TRADE', give: { ore: 2 }, get: { wool: 1 } });
+    const id = g.pub().trade!.id;
+    g.act(2, { type: 'ACCEPT_TRADE', id }); // has no wool
+    expect(g.pub().trade).not.toBeNull();
+    g.act(1, { type: 'ACCEPT_TRADE', id });
+    expect(g.pub().trade).toBeNull();
+    expect(h.seats[0].hand).toEqual(hand({ wool: 1 }));
+    expect(h.seats[1].hand).toEqual(hand({ ore: 2 }));
+  });
+
+  it('wins only on your own turn, counting hidden victory cards', () => {
+    const g = setup(3);
+    placeAll(g);
+    const h = g.host;
+    h.phase = 'main';
+    h.settings.targetVp = 4;
+    h.seats[1].dev.push({ card: 'vp', turn: 0 }, { card: 'vp', turn: 0 });
+    g.act(0, { type: 'END_TURN' });
+    expect(g.pub().current).toBe(1);
+    expect(g.pub().phase).toBe('gameOver');
+    expect(g.pub().winner).toBe(1);
+    expect(g.pub().seats[1].vp).toBe(4);
+  });
+
+  it('a player leaving skips their turns', () => {
+    const g = setup(3);
+    placeAll(g);
+    g.act(0, { type: 'ROLL' });
+    const leaving = g.host.seats[1].playerId;
+    g.players.splice(g.players.findIndex((p) => p.id === leaving), 1);
+    g.host.onPlayersChanged();
+    while (g.pub().phase !== 'main') {
+      const s = g.pub();
+      if (s.phase === 'discard') for (const seat of Object.keys(s.pending)) g.act(Number(seat), { type: 'DISCARD', hand: g.priv(Number(seat)).hand });
+      else if (s.phase === 'robber') g.act(0, { type: 'MOVE_ROBBER', hex: s.tiles.findIndex((t, i) => t.terrain !== 'sea' && i !== s.robber) });
+      else if (s.phase === 'steal') g.act(0, { type: 'STEAL', seat: s.victims[0] });
+      else if (s.phase === 'gold') for (const seat of Object.keys(s.pending)) g.act(Number(seat), { type: 'PICK_GOLD', hand: { ore: s.pending[Number(seat)] } });
+    }
+    g.act(0, { type: 'END_TURN' });
+    expect(g.pub().current).toBe(2);
+  });
+});

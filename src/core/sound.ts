@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build';
 
 let ctx: AudioContext | null = null;
 
@@ -72,6 +72,13 @@ export function playSound(name: SoundName): void {
     case 'end':
       tone(c, 220, t, 0.6, { type: 'sawtooth', volume: 0.18 });
       tone(c, 165, t, 0.8, { type: 'square', volume: 0.1 });
+      break;
+    case 'dice':
+      for (let i = 0; i < 6; i++) tone(c, 900 + ((i * 397) % 500), t + i * 0.045 + (i % 2) * 0.01, 0.04, { type: 'square', volume: 0.06 });
+      break;
+    case 'build':
+      tone(c, 180, t, 0.12, { type: 'triangle', volume: 0.35, slideTo: 120 });
+      tone(c, 360, t + 0.02, 0.08, { type: 'sine', volume: 0.12 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

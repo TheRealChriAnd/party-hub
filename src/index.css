@@ -158,6 +158,48 @@ button:disabled {
   &:focus { outline: none; border-color: rgb(251 191 36 / 0.6); box-shadow: 0 0 0 4px rgb(251 191 36 / 0.12); }
 }
 
+/* Game board (SVG) animations */
+.el-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: el-pop 0.6s var(--ease-spring) both;
+}
+.el-fade {
+  animation: el-fade 0.5s ease-out both;
+}
+.el-pulse {
+  animation: el-pulse 1.4s ease-in-out infinite;
+}
+.el-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: el-glow 1.6s ease-out 2 both;
+}
+@keyframes el-pop {
+  from { opacity: 0; transform: translateY(-3px) scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes el-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes el-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes el-glow {
+  0% { opacity: 1; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.8); }
+}
+.el-roll {
+  animation: el-roll 0.7s var(--ease-out-expo) both;
+}
+@keyframes el-roll {
+  0% { opacity: 0; transform: translateY(-1.5em) rotate(-200deg) scale(0.6); }
+  70% { opacity: 1; transform: translateY(0.1em) rotate(8deg) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,0 +1,753 @@
+import type { GameAction } from '../../core/protocol';
+import { shuffle } from '../../core/ids';
+import type { GameHost, GameHostContext } from '../types';
+import { defaultFeatures, FEATURES } from './features';
+import { generateMap, type GeneratedMap } from './maps';
+import {
+  COSTS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
+  canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
+  isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
+  type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
+  type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type TradeOffer,
+} from './rules';
+
+interface Seat {
+  playerId: string;
+  color: string;
+  hand: Hand;
+  dev: { card: DevCard; turn: number }[];
+  knights: number;
+  left: SeatPublic['left'];
+  islands: number[];
+  routeLength: number;
+  gone: boolean;
+}
+
+const LOG_LIMIT = 40;
+
+function devDeck(large: boolean): DevCard[] {
+  const counts: Record<DevCard, number> = large
+    ? { knight: 20, vp: 5, roads: 3, plenty: 3, monopoly: 3 }
+    : { knight: 14, vp: 5, roads: 2, plenty: 2, monopoly: 2 };
+  return Object.entries(counts).flatMap(([card, n]) => Array<DevCard>(n).fill(card as DevCard));
+}
+
+type LogInput = LogEntry extends infer E ? (E extends LogEntry ? Omit<E, 'seq'> : never) : never;
+
+export class EverlandsHost implements GameHost {
+  phase: Phase = 'setup';
+  settings: Settings = { targetVp: 15, features: defaultFeatures() };
+  map: GeneratedMap;
+  buildings: Record<number, Building> = {};
+  routes: Record<number, Route> = {};
+  robber: number;
+  pirate: number;
+  seats: Seat[] = [];
+  current = 0;
+  turn = 0;
+  dice: ElPublicState['dice'] = null;
+  placement: ElPublicState['placement'] = null;
+  pending: Record<number, number> = {};
+  victims: number[] = [];
+  freeRoutes = 0;
+  devPlayed = false;
+  shipMoved = false;
+  trade: TradeOffer | null = null;
+  longest: number | null = null;
+  army: number | null = null;
+  bank: Hand = emptyHand();
+  deck: DevCard[] = [];
+  winner: number | null = null;
+  private log: LogEntry[] = [];
+  private seq = 0;
+  private tradeSeq = 0;
+  private placementOrder: number[] = [];
+  private placementStep = 0;
+  private afterRobber: 'roll' | 'main' = 'main';
+
+  constructor(
+    private ctx: GameHostContext,
+    private random: () => number = Math.random,
+  ) {
+    this.map = this.newMap();
+    this.robber = this.map.robber;
+    this.pirate = this.map.pirate;
+  }
+
+  dispose(): void {}
+
+  private newMap(count = this.ctx.players().length): GeneratedMap {
+    return generateMap(Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count)), this.random);
+  }
+
+  private get large(): boolean {
+    return this.map.tiles.length > 120;
+  }
+
+  // ---------- state ----------
+
+  view(): BoardView {
+    return { tiles: this.map.tiles, harbors: this.map.harbors, robber: this.robber, pirate: this.pirate, buildings: this.buildings, routes: this.routes };
+  }
+
+  getPublicState(): ElPublicState {
+    const over = this.phase === 'gameOver';
+    return {
+      phase: this.phase,
+      settings: { targetVp: this.settings.targetVp, features: { ...this.settings.features } },
+      tiles: this.map.tiles,
+      harbors: this.map.harbors,
+      robber: this.robber,
+      pirate: this.pirate,
+      buildings: this.buildings,
+      routes: this.routes,
+      seats: this.seats.map((s, i) => ({
+        playerId: s.playerId,
+        color: s.color,
+        cards: handTotal(s.hand),
+        devCards: s.dev.length,
+        knights: s.knights,
+        vp: over ? this.totalVp(i) : this.publicVp(i),
+        left: { ...s.left },
+        islands: [...s.islands],
+        routeLength: s.routeLength,
+        gone: s.gone,
+      })),
+      current: this.current,
+      turn: this.turn,
+      dice: this.dice,
+      placement: this.placement,
+      pending: { ...this.pending },
+      victims: [...this.victims],
+      freeRoutes: this.freeRoutes,
+      devPlayed: this.devPlayed,
+      shipMoved: this.shipMoved,
+      trade: this.trade,
+      longest: this.longest,
+      army: this.army,
+      bank: { ...this.bank },
+      devLeft: this.deck.length,
+      log: this.log,
+      winner: this.winner,
+    };
+  }
+
+  getPrivateState(playerId: string): ElPrivateState | null {
+    const seat = this.seatOf(playerId);
+    if (seat < 0) return null;
+    const s = this.seats[seat];
+    return { seat, hand: { ...s.hand }, dev: s.dev.map((d) => ({ ...d })) };
+  }
+
+  private seatOf(playerId: string): number {
+    return this.seats.findIndex((s) => s.playerId === playerId && !s.gone);
+  }
+
+  private isVip(playerId: string): boolean {
+    return !!this.ctx.players().find((p) => p.id === playerId)?.isVip;
+  }
+
+  private addLog(entry: LogInput): void {
+    this.log = [...this.log, { ...entry, seq: ++this.seq } as LogEntry].slice(-LOG_LIMIT);
+  }
+
+  publicVp(i: number): number {
+    const s = this.seats[i];
+    let vp = s.islands.length * 2;
+    for (const b of Object.values(this.buildings)) if (b.seat === i) vp += b.city ? 2 : 1;
+    if (this.longest === i) vp += 2;
+    if (this.army === i) vp += 2;
+    return vp;
+  }
+
+  totalVp(i: number): number {
+    return this.publicVp(i) + this.seats[i].dev.filter((d) => d.card === 'vp').length;
+  }
+
+  // ---------- players ----------
+
+  onPlayersChanged(): void {
+    const ids = new Set(this.ctx.players().map((p) => p.id));
+    if (this.phase === 'setup') {
+      const large = this.ctx.players().length > 4;
+      if (large !== this.large) this.resetMap(this.newMap());
+      return;
+    }
+    let changed = false;
+    this.seats.forEach((s, i) => {
+      if (s.gone || ids.has(s.playerId)) return;
+      s.gone = true;
+      changed = true;
+      if (this.trade?.seat === i) this.trade = null;
+      if (this.pending[i] !== undefined) this.resolvePendingFor(i);
+    });
+    if (!changed || this.phase === 'gameOver') return;
+    if (this.seats.every((s) => s.gone)) {
+      this.phase = 'setup';
+      this.seats = [];
+      this.resetMap(this.newMap());
+      return;
+    }
+    if (this.seats[this.current].gone) {
+      if (this.phase === 'placement') this.advancePlacement();
+      else if (!['discard', 'gold'].includes(this.phase)) this.nextTurn();
+    }
+    this.afterPending();
+  }
+
+  /** A player who left can't answer: drop random cards / skip their gold picks. */
+  private resolvePendingFor(i: number): void {
+    if (this.phase === 'discard') {
+      for (let n = this.pending[i]; n > 0; n--) {
+        const r = this.randomCard(this.seats[i].hand);
+        if (!r) break;
+        this.seats[i].hand[r]--;
+        this.bank[r]++;
+      }
+    }
+    delete this.pending[i];
+  }
+
+  private afterPending(): void {
+    if (Object.keys(this.pending).length > 0) return;
+    if (this.phase === 'discard') this.phase = 'robber';
+    else if (this.phase === 'gold') this.phase = 'main';
+    if (this.seats[this.current]?.gone && (this.phase === 'robber' || this.phase === 'main')) this.nextTurn();
+  }
+
+  private resetMap(map: GeneratedMap): void {
+    this.map = map;
+    this.robber = map.robber;
+    this.pirate = map.pirate;
+    this.buildings = {};
+    this.routes = {};
+  }
+
+  // ---------- actions ----------
+
+  handleAction(playerId: string, raw: GameAction): void {
+    const a = raw as ElAction;
+    const seat = this.seatOf(playerId);
+    const mine = seat >= 0 && seat === this.current;
+    const vip = this.isVip(playerId);
+    let ok = false;
+
+    switch (a.type) {
+      case 'SET_TARGET':
+        if (this.phase === 'setup' && vip && TARGET_VP_OPTIONS.includes(a.targetVp)) {
+          this.settings.targetVp = a.targetVp;
+          ok = true;
+        }
+        break;
+      case 'SET_FEATURE':
+        if (this.phase === 'setup' && vip && FEATURES.some((f) => f.id === a.id) && typeof a.on === 'boolean') {
+          this.settings.features[a.id] = a.on;
+          ok = true;
+        }
+        break;
+      case 'NEW_MAP':
+        if (this.phase === 'setup' && vip) {
+          this.resetMap(this.newMap());
+          ok = true;
+        }
+        break;
+      case 'BEGIN':
+        if (this.phase === 'setup' && vip) ok = this.begin();
+        break;
+      case 'PLAY_AGAIN':
+        if (this.phase === 'gameOver' && vip) {
+          this.phase = 'setup';
+          this.seats = [];
+          this.log = [];
+          this.resetMap(this.newMap());
+          ok = true;
+        }
+        break;
+      case 'PLACE_SETTLEMENT':
+        if (mine && Number.isInteger(a.v)) ok = this.placeSettlement(seat, a.v);
+        break;
+      case 'PLACE_ROUTE':
+        if (mine && Number.isInteger(a.e) && typeof a.ship === 'boolean') ok = this.placeRoute(seat, a.e, a.ship);
+        break;
+      case 'BUILD_CITY':
+        if (mine && this.phase === 'main' && Number.isInteger(a.v) && canBuildCity(this.view(), seat, a.v) && this.seats[seat].left.cities > 0 && this.pay(seat, 'city')) {
+          this.buildings[a.v] = { seat, city: true };
+          this.seats[seat].left.cities--;
+          this.seats[seat].left.settlements++;
+          this.addLog({ k: 'build', seat, piece: 'city', at: a.v });
+          this.ctx.sound('build');
+          ok = true;
+        }
+        break;
+      case 'ROLL':
+        if (mine && this.phase === 'roll') ok = this.roll(seat);
+        break;
+      case 'DISCARD':
+        if (this.phase === 'discard' && seat >= 0 && this.pending[seat]) ok = this.discard(seat, cleanHand(a.hand));
+        break;
+      case 'MOVE_ROBBER':
+        if (mine && this.phase === 'robber' && Number.isInteger(a.hex) && canMoveRobberTo(this.view(), a.hex)) ok = this.moveRobber(seat, a.hex);
+        break;
+      case 'STEAL':
+        if (mine && this.phase === 'steal' && this.victims.includes(a.seat)) {
+          this.steal(seat, a.seat);
+          this.phase = this.afterRobber;
+          ok = true;
+        }
+        break;
+      case 'PICK_GOLD':
+        if (this.phase === 'gold' && seat >= 0 && this.pending[seat]) ok = this.pickGold(seat, cleanHand(a.hand));
+        break;
+      case 'BUY_DEV':
+        if (mine && this.phase === 'main' && this.deck.length > 0 && this.pay(seat, 'dev')) {
+          this.seats[seat].dev.push({ card: this.deck.pop()!, turn: this.turn });
+          this.addLog({ k: 'build', seat, piece: 'dev', at: -1 });
+          this.ctx.sound('build');
+          ok = true;
+        }
+        break;
+      case 'PLAY_DEV':
+        if (mine) ok = this.playDev(seat, a.card, a.resources);
+        break;
+      case 'MOVE_SHIP':
+        if (mine && this.phase === 'main' && !this.shipMoved && Number.isInteger(a.from) && Number.isInteger(a.to)) ok = this.moveShip(seat, a.from, a.to);
+        break;
+      case 'BANK_TRADE':
+        if (mine && this.phase === 'main') ok = this.bankTrade(seat, a.give, a.get);
+        break;
+      case 'OFFER_TRADE': {
+        const give = cleanHand(a.give);
+        const get = cleanHand(a.get);
+        if (!mine || this.phase !== 'main' || !give || !get || handTotal(give) === 0 || handTotal(get) === 0) break;
+        if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0) || !hasCards(this.seats[seat].hand, give)) break;
+        this.trade = { id: ++this.tradeSeq, seat, give, get, declined: [] };
+        ok = true;
+        break;
+      }
+      case 'CANCEL_TRADE':
+        if (this.trade && this.trade.seat === seat) {
+          this.trade = null;
+          ok = true;
+        }
+        break;
+      case 'ACCEPT_TRADE':
+        ok = this.acceptTrade(seat, a.id);
+        break;
+      case 'DECLINE_TRADE':
+        if (this.trade && this.trade.id === a.id && seat >= 0 && seat !== this.trade.seat && !this.trade.declined.includes(seat)) {
+          this.trade = { ...this.trade, declined: [...this.trade.declined, seat] };
+          ok = true;
+        }
+        break;
+      case 'END_TURN':
+        if (mine && this.phase === 'main') {
+          this.nextTurn();
+          ok = true;
+        }
+        break;
+    }
+    if (!ok) return;
+    this.checkWin();
+    this.ctx.update();
+  }
+
+  private begin(): boolean {
+    const players = this.ctx.players().filter((p) => p.connected);
+    if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return false;
+    if ((players.length > 4) !== this.large) this.resetMap(this.newMap(players.length));
+    this.resetMap(this.map);
+    this.seats = shuffle(players, this.random).map((p, i) => ({
+      playerId: p.id,
+      color: SEAT_COLORS[i],
+      hand: emptyHand(),
+      dev: [],
+      knights: 0,
+      left: { ...PIECE_LIMITS },
+      islands: [],
+      routeLength: 0,
+      gone: false,
+    }));
+    const bankSize = this.large ? 24 : 19;
+    this.bank = { timber: bankSize, clay: bankSize, wool: bankSize, grain: bankSize, ore: bankSize };
+    this.deck = shuffle(devDeck(this.large), this.random);
+    this.longest = null;
+    this.army = null;
+    this.winner = null;
+    this.trade = null;
+    this.dice = null;
+    this.pending = {};
+    this.log = [];
+    this.turn = 0;
+    const n = this.seats.length;
+    this.placementOrder = [...Array(n).keys(), ...[...Array(n).keys()].reverse()];
+    this.placementStep = 0;
+    this.current = this.placementOrder[0];
+    this.placement = { round: 1, vertex: null };
+    this.phase = 'placement';
+    this.ctx.sound('start');
+    return true;
+  }
+
+  private pay(seat: number, piece: Piece): boolean {
+    const cost = COSTS[piece];
+    const hand = this.seats[seat].hand;
+    if (!hasCards(hand, cost)) return false;
+    for (const r of RESOURCES) {
+      hand[r] -= cost[r] ?? 0;
+      this.bank[r] += cost[r] ?? 0;
+    }
+    return true;
+  }
+
+  private placeSettlement(seat: number, v: number): boolean {
+    const s = this.seats[seat];
+    if (s.left.settlements <= 0) return false;
+    if (this.phase === 'placement') {
+      if (this.placement?.vertex !== null || !canPlaceSettlement(this.view(), seat, v, true)) return false;
+      this.buildings[v] = { seat, city: false };
+      s.left.settlements--;
+      this.placement = { ...this.placement!, vertex: v };
+      if (this.placement.round === 2) {
+        for (const h of geometryFor(this.map.tiles).vertices[v].hexes) {
+          const r = TERRAIN_RESOURCE[this.map.tiles[h].terrain];
+          if (r && this.bank[r] > 0) {
+            s.hand[r]++;
+            this.bank[r]--;
+          }
+        }
+      }
+    } else {
+      if (this.phase !== 'main' || !canPlaceSettlement(this.view(), seat, v, false) || !this.pay(seat, 'settlement')) return false;
+      this.buildings[v] = { seat, city: false };
+      s.left.settlements--;
+      for (const island of islandsAt(this.view(), v)) {
+        if (s.islands.includes(island)) continue;
+        s.islands.push(island);
+        this.addLog({ k: 'island', seat });
+      }
+      this.updateLongest(); // a village can cut someone else's route
+    }
+    this.addLog({ k: 'build', seat, piece: 'settlement', at: v });
+    this.ctx.sound('build');
+    return true;
+  }
+
+  private placeRoute(seat: number, e: number, ship: boolean): boolean {
+    const s = this.seats[seat];
+    if ((ship ? s.left.ships : s.left.roads) <= 0) return false;
+    const piece: Piece = ship ? 'ship' : 'road';
+    if (this.phase === 'placement') {
+      const from = this.placement?.vertex;
+      if (from == null || !canPlaceRoute(this.view(), seat, e, ship, { from })) return false;
+    } else if (this.phase === 'roadBuilding') {
+      if (this.freeRoutes <= 0 || !canPlaceRoute(this.view(), seat, e, ship)) return false;
+    } else if (this.phase !== 'main' || !canPlaceRoute(this.view(), seat, e, ship) || !this.pay(seat, piece)) {
+      return false;
+    }
+    this.routes[e] = { seat, ship, builtTurn: this.turn };
+    if (ship) s.left.ships--;
+    else s.left.roads--;
+    this.addLog({ k: 'build', seat, piece, at: e });
+    this.ctx.sound('build');
+    if (this.phase === 'placement') {
+      this.advancePlacement();
+    } else {
+      this.updateLongest();
+      if (this.phase === 'roadBuilding') {
+        this.freeRoutes--;
+        if (this.freeRoutes === 0 || !this.anyFreeRoute(seat)) {
+          this.freeRoutes = 0;
+          this.phase = 'main';
+        }
+      }
+    }
+    return true;
+  }
+
+  private anyFreeRoute(seat: number): boolean {
+    const s = this.seats[seat];
+    return (s.left.roads > 0 && validRoutes(this.view(), seat, false).length > 0) || (s.left.ships > 0 && validRoutes(this.view(), seat, true).length > 0);
+  }
+
+  private advancePlacement(): void {
+    for (;;) {
+      this.placementStep++;
+      if (this.placementStep >= this.placementOrder.length) {
+        this.placement = null;
+        this.current = this.placementOrder[0];
+        this.turn = 1;
+        this.phase = 'roll';
+        if (this.seats[this.current].gone) this.nextTurn();
+        return;
+      }
+      this.current = this.placementOrder[this.placementStep];
+      this.placement = { round: this.placementStep < this.seats.length ? 1 : 2, vertex: null };
+      if (!this.seats[this.current].gone) return;
+    }
+  }
+
+  private roll(seat: number): boolean {
+    const a = 1 + Math.floor(this.random() * 6);
+    const b = 1 + Math.floor(this.random() * 6);
+    this.dice = { values: [a, b], seq: (this.dice?.seq ?? 0) + 1 };
+    this.addLog({ k: 'roll', seat, dice: [a, b] });
+    this.ctx.sound('dice');
+    if (a + b === 7) {
+      this.pending = {};
+      this.seats.forEach((s, i) => {
+        const n = handTotal(s.hand);
+        if (n > 7 && !s.gone) this.pending[i] = Math.floor(n / 2);
+      });
+      this.afterRobber = 'main';
+      this.phase = Object.keys(this.pending).length ? 'discard' : 'robber';
+    } else {
+      this.produce(a + b);
+    }
+    return true;
+  }
+
+  produce(sum: number): void {
+    const geo = geometryFor(this.map.tiles);
+    const demand = new Map<Resource, Map<number, number>>();
+    const gold: Record<number, number> = {};
+    this.map.tiles.forEach((tile, h) => {
+      if (tile.number !== sum || h === this.robber) return;
+      for (const v of geo.hexCorners[h]) {
+        const b = this.buildings[v];
+        if (!b || this.seats[b.seat].gone) continue;
+        const amount = b.city ? 2 : 1;
+        if (tile.terrain === 'gold') gold[b.seat] = (gold[b.seat] ?? 0) + amount;
+        const r = TERRAIN_RESOURCE[tile.terrain];
+        if (!r) continue;
+        const bySeat = demand.get(r) ?? new Map<number, number>();
+        bySeat.set(b.seat, (bySeat.get(b.seat) ?? 0) + amount);
+        demand.set(r, bySeat);
+      }
+    });
+    const gains: Record<number, Partial<Hand>> = {};
+    for (const [r, bySeat] of demand) {
+      const total = [...bySeat.values()].reduce((x, y) => x + y, 0);
+      // Not enough in the bank: nobody gets any, unless only one player would receive it.
+      if (total > this.bank[r] && bySeat.size > 1) {
+        this.addLog({ k: 'shortage', resource: r });
+        continue;
+      }
+      for (const [seat, n] of bySeat) {
+        const got = Math.min(n, this.bank[r]);
+        this.bank[r] -= got;
+        this.seats[seat].hand[r] += got;
+        gains[seat] = { ...gains[seat], [r]: got };
+      }
+    }
+    if (Object.keys(gains).length) this.addLog({ k: 'produce', gains });
+    const bankLeft = handTotal(this.bank);
+    this.pending = {};
+    for (const [seat, n] of Object.entries(gold)) if (bankLeft > 0) this.pending[Number(seat)] = n;
+    this.phase = Object.keys(this.pending).length ? 'gold' : 'main';
+  }
+
+  private discard(seat: number, hand: Hand | null): boolean {
+    const s = this.seats[seat];
+    if (!hand || handTotal(hand) !== this.pending[seat] || !hasCards(s.hand, hand)) return false;
+    for (const r of RESOURCES) {
+      s.hand[r] -= hand[r];
+      this.bank[r] += hand[r];
+    }
+    this.addLog({ k: 'discard', seat, count: handTotal(hand) });
+    delete this.pending[seat];
+    this.afterPending();
+    return true;
+  }
+
+  private pickGold(seat: number, hand: Hand | null): boolean {
+    const want = Math.min(this.pending[seat], handTotal(this.bank));
+    if (!hand || handTotal(hand) !== want || !hasCards(this.bank, hand)) return false;
+    for (const r of RESOURCES) {
+      this.seats[seat].hand[r] += hand[r];
+      this.bank[r] -= hand[r];
+    }
+    this.addLog({ k: 'gold', seat, got: hand });
+    delete this.pending[seat];
+    this.afterPending();
+    return true;
+  }
+
+  private moveRobber(seat: number, hex: number): boolean {
+    const pirate = this.map.tiles[hex].terrain === 'sea';
+    if (pirate) this.pirate = hex;
+    else this.robber = hex;
+    this.addLog({ k: 'robber', seat, pirate, hex });
+    const victims = victimsAt(this.view(), hex, seat).filter((v) => handTotal(this.seats[v].hand) > 0 && !this.seats[v].gone);
+    if (victims.length === 1) this.steal(seat, victims[0]);
+    if (victims.length > 1) {
+      this.victims = victims;
+      this.phase = 'steal';
+    } else {
+      this.phase = this.afterRobber;
+    }
+    return true;
+  }
+
+  private randomCard(hand: Hand): Resource | null {
+    const total = handTotal(hand);
+    if (total === 0) return null;
+    let pick = Math.floor(this.random() * total);
+    for (const r of RESOURCES) {
+      if (pick < hand[r]) return r;
+      pick -= hand[r];
+    }
+    return null;
+  }
+
+  private steal(thief: number, from: number): void {
+    const r = this.randomCard(this.seats[from].hand);
+    this.victims = [];
+    if (!r) return;
+    this.seats[from].hand[r]--;
+    this.seats[thief].hand[r]++;
+    this.addLog({ k: 'steal', seat: thief, from });
+    this.ctx.sound('skip');
+  }
+
+  private playDev(seat: number, card: unknown, resources: unknown): boolean {
+    const s = this.seats[seat];
+    if (this.devPlayed || !['knight', 'roads', 'plenty', 'monopoly'].includes(card as string)) return false;
+    if (!(this.phase === 'main' || (this.phase === 'roll' && card === 'knight'))) return false;
+    const idx = s.dev.findIndex((d) => d.card === card && d.turn < this.turn);
+    if (idx < 0) return false;
+    const picks = Array.isArray(resources) ? resources : [];
+    if (card === 'plenty') {
+      if (picks.length !== 2 || !picks.every(isResource)) return false;
+      const need = emptyHand();
+      for (const r of picks) need[r]++;
+      if (!hasCards(this.bank, need)) return false;
+      for (const r of picks) {
+        this.bank[r]--;
+        s.hand[r]++;
+      }
+    }
+    if (card === 'monopoly' && (picks.length !== 1 || !isResource(picks[0]))) return false;
+    if (card === 'roads' && !this.anyFreeRoute(seat)) return false;
+
+    s.dev.splice(idx, 1);
+    this.devPlayed = true;
+    this.addLog({ k: 'dev', seat, card: card as Exclude<DevCard, 'vp'> });
+    if (card === 'knight') {
+      s.knights++;
+      if (s.knights >= 3 && (this.army === null || s.knights > this.seats[this.army].knights) && this.army !== seat) {
+        this.army = seat;
+        this.addLog({ k: 'army', seat });
+      }
+      this.afterRobber = this.phase as 'roll' | 'main';
+      this.phase = 'robber';
+    } else if (card === 'roads') {
+      this.freeRoutes = 2;
+      this.phase = 'roadBuilding';
+    } else if (card === 'monopoly') {
+      const r = picks[0] as Resource;
+      let count = 0;
+      this.seats.forEach((o, i) => {
+        if (i === seat) return;
+        count += o.hand[r];
+        o.hand[r] = 0;
+      });
+      s.hand[r] += count;
+      this.addLog({ k: 'monopoly', seat, resource: r, count });
+    }
+    this.ctx.sound('select');
+    return true;
+  }
+
+  private moveShip(seat: number, from: number, to: number): boolean {
+    const view = this.view();
+    if (!movableShips(view, seat, this.turn).includes(from) || !canPlaceRoute(view, seat, to, true, { ignore: from })) return false;
+    this.routes[to] = this.routes[from];
+    delete this.routes[from];
+    this.shipMoved = true;
+    this.updateLongest();
+    this.addLog({ k: 'moveShip', seat, at: to });
+    this.ctx.sound('build');
+    return true;
+  }
+
+  private bankTrade(seat: number, give: unknown, get: unknown): boolean {
+    if (!isResource(give) || !isResource(get) || give === get) return false;
+    const rate = tradeRates(this.view(), seat)[give];
+    const hand = this.seats[seat].hand;
+    if (hand[give] < rate || this.bank[get] <= 0) return false;
+    hand[give] -= rate;
+    this.bank[give] += rate;
+    hand[get]++;
+    this.bank[get]--;
+    this.addLog({ k: 'trade', seat, with: 'bank', give: { [give]: rate }, get: { [get]: 1 } });
+    return true;
+  }
+
+  private acceptTrade(seat: number, id: unknown): boolean {
+    const t = this.trade;
+    if (!t || t.id !== id || seat < 0 || seat === t.seat || this.phase !== 'main') return false;
+    const a = this.seats[t.seat].hand;
+    const b = this.seats[seat].hand;
+    if (!hasCards(a, t.give) || !hasCards(b, t.get)) return false;
+    for (const r of RESOURCES) {
+      a[r] += t.get[r] - t.give[r];
+      b[r] += t.give[r] - t.get[r];
+    }
+    this.addLog({ k: 'trade', seat: t.seat, with: seat, give: t.give, get: t.get });
+    this.trade = null;
+    this.ctx.sound('correct');
+    return true;
+  }
+
+  private updateLongest(): void {
+    const view = this.view();
+    const lengths = this.seats.map((_, i) => longestRoute(view, i));
+    lengths.forEach((l, i) => (this.seats[i].routeLength = l));
+    const max = Math.max(...lengths);
+    const holder = this.longest;
+    let next: number | null;
+    if (holder !== null && lengths[holder] === max && max >= 5) next = holder;
+    else {
+      const leaders = lengths.flatMap((l, i) => (l === max ? [i] : []));
+      next = max >= 5 && leaders.length === 1 ? leaders[0] : null;
+    }
+    if (next !== holder) {
+      this.longest = next;
+      this.addLog({ k: 'longest', seat: next });
+    }
+  }
+
+  private nextTurn(): void {
+    this.trade = null;
+    this.devPlayed = false;
+    this.shipMoved = false;
+    this.freeRoutes = 0;
+    this.victims = [];
+    this.pending = {};
+    for (let i = 1; i <= this.seats.length; i++) {
+      const next = (this.current + i) % this.seats.length;
+      if (!this.seats[next].gone) {
+        this.current = next;
+        break;
+      }
+    }
+    this.turn++;
+    this.phase = 'roll';
+  }
+
+  /** You can only win on your own turn. */
+  private checkWin(): void {
+    if (['setup', 'placement', 'gameOver'].includes(this.phase)) return;
+    if (this.totalVp(this.current) < this.settings.targetVp) return;
+    this.winner = this.current;
+    this.phase = 'gameOver';
+    this.trade = null;
+    this.addLog({ k: 'win', seat: this.current });
+    this.ctx.sound('win');
+  }
+
+}
+
+export function createHost(ctx: GameHostContext): GameHost {
+  return new EverlandsHost(ctx);
+}

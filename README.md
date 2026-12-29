@@ -18,6 +18,7 @@ and the TV, every phone and the word list follow it.
 | Game | Players | Description |
 | --- | --- | --- |
 | 🗣️ **Word Rush** (*Ordjakten*) | 2–16 | Teams race the clock: describe the secret word to your teammates without saying it. |
+| 🏝️ **Everlands** | 3–6 | Settle islands, trade resources and sail to new shores. A trading and building game for 3–6 players. |
 
 ## Run locally
 
@@ -152,6 +153,20 @@ src/games/<game-id>/  One folder per game (plugin)
   follow along. The word currently being described is never sent to the TV or to other phones.
 - If the clue-giver leaves mid-turn, the turn ends. If they leave before starting, the next teammate takes over.
 
+### Everlands rules
+
+- Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
+  sea, and the last ship of an open route can be moved), villages, cities, development cards,
+  bandit and pirate, longest route (roads + ships), largest army, and gold fields (pick any resource).
+- The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
+  30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
+- Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
+- The TV shows a tilted board with every move. Each phone shows a flat, zoomable board (pinch/drag).
+  It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
+- Hands are private: other phones and the TV only see how many cards each player has.
+- **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
+  added in its own commit and can be switched on/off by the VIP before the game starts. That makes
+  it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
 ## Security & privacy
 
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
