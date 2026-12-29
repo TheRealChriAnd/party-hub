@@ -62,6 +62,14 @@ computer and choose **⋮ → Cast… → Cast tab**.
    The App ID is not a secret: it ends up in the public JavaScript anyway.
 4. Until the app is published, register your Chromecast's serial number under **Devices**
    in the console and restart the Chromecast. This can take about 15 minutes.
+   - **TVs with Chromecast / Google TV built in** have several serial numbers. You need the
+     **Cast (software) serial**, not the one on the label. The easiest way to find it is to open
+     the Cast Developer Console in Chrome on a computer, choose **⋮ → Cast… → Cast tab**, and pick
+     the TV. The serial is then shown on screen and read aloud.
+   - After the device says *Ready For Testing*, **unplug the TV/Chromecast from power** for
+     10 seconds. Restarting from the menu is often not enough.
+   - Leave **Supports casting to audio-only devices** unchecked in the app settings; the game
+     needs a screen.
 5. Open the site in Chrome on Android or desktop and tap **📺 Cast to TV**. When you cast,
    the room code is filled in automatically on your phone. If no Chromecast can start the app
    (different Wi-Fi, or the device isn't registered or restarted yet), the phone says so.
