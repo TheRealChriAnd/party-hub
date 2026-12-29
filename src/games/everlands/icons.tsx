@@ -1,15 +1,16 @@
-import type { Resource } from './rules';
+import type { Card } from './rules';
 
-export const RESOURCE_COLORS: Record<Resource, string> = {
+export const RESOURCE_COLORS: Record<Card, string> = {
   timber: '#4f8a43',
   clay: '#c8693a',
   wool: '#a9cf6b',
   grain: '#e4b83f',
   ore: '#9aa1ad',
+  fish: '#4aa8d8',
 };
 
 /** Small resource glyphs drawn in a 24×24 box. */
-export function ResourceGlyph({ resource }: { resource: Resource }) {
+export function ResourceGlyph({ resource }: { resource: Card }) {
   switch (resource) {
     case 'timber':
       return (
@@ -57,10 +58,20 @@ export function ResourceGlyph({ resource }: { resource: Resource }) {
           <path d="M7 9 L12.5 5.5 L11 11 Z" fill="#c2c7d0" />
         </g>
       );
+    case 'fish':
+      return (
+        <g>
+          <path d="M17 12 L22 7.5 L21 12 L22 16.5 Z" fill="#2f86b8" />
+          <path d="M2.5 12 C5 6.5 13 5.5 17.5 12 C13 18.5 5 17.5 2.5 12 Z" fill="#4aa8d8" />
+          <path d="M2.5 12 C5 17.5 13 18.5 17.5 12 Z" fill="#3793c4" />
+          <path d="M9.5 8.2 C10.5 10 10.5 14 9.5 15.8" stroke="#2f86b8" strokeWidth="0.9" fill="none" />
+          <circle cx="5.8" cy="10.9" r="1" fill="#0f2a3a" />
+        </g>
+      );
   }
 }
 
-export function ResourceIcon({ resource, className = 'size-6' }: { resource: Resource; className?: string }) {
+export function ResourceIcon({ resource, className = 'size-6' }: { resource: Card; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <ResourceGlyph resource={resource} />

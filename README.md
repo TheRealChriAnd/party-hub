@@ -176,6 +176,10 @@ src/games/<game-id>/  One folder per game (plugin)
     surrounded only by sea is refunded and you pick again. Building villages, roads or ships (or
     moving a ship) reveals the tiles around them, and each newly revealed resource tile gives
     1 card. The island bonus is off.
+  - **Fishing:** on a roll of 2, 3, 11 or 12, every sea tile next to a village gives 1 fish (a city
+    gives 2); the pirate blocks its tile. Fish can't be built with, but trades 2:1 with the bank for
+    any resource and can be offered to other players. Fish counts toward the 7-card discard limit
+    and can be stolen.
 
 ## Security & privacy
 

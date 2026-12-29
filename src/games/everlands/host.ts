@@ -4,11 +4,11 @@ import type { GameHost, GameHostContext } from '../types';
 import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
 import {
-  COSTS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
+  CARDS, COSTS, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
   autoRoute, autoSettlement, canBuildCity, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
-  isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
+  isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
-  type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
+  type Card, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
 } from './rules';
 
 /** Pace of the automatic starting draft, so the TV can show each piece landing. */
@@ -359,7 +359,8 @@ export class EverlandsHost implements GameHost {
         const give = cleanHand(a.give);
         const get = cleanHand(a.get);
         if (!mine || this.phase !== 'main' || !give || !get || handTotal(give) === 0 || handTotal(get) === 0) break;
-        if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0) || !hasCards(this.seats[seat].hand, give)) break;
+        if (CARDS.some((r) => give[r] > 0 && get[r] > 0) || !hasCards(this.seats[seat].hand, give)) break;
+        if (!this.settings.features.fish && (give.fish || get.fish)) break;
         this.trade = { id: ++this.tradeSeq, seat, give, get, declined: [] };
         ok = true;
         break;
@@ -408,7 +409,7 @@ export class EverlandsHost implements GameHost {
       gone: false,
     }));
     const bankSize = this.large ? 24 : 19;
-    this.bank = { timber: bankSize, clay: bankSize, wool: bankSize, grain: bankSize, ore: bankSize };
+    this.bank = { timber: bankSize, clay: bankSize, wool: bankSize, grain: bankSize, ore: bankSize, fish: this.settings.features.fish ? bankSize : 0 };
     this.deck = shuffle(devDeck(this.large), this.random);
     this.longest = null;
     this.army = null;
@@ -583,7 +584,7 @@ export class EverlandsHost implements GameHost {
 
   produce(sum: number): void {
     const geo = geometryFor(this.map.tiles);
-    const demand = new Map<Resource, Map<number, number>>();
+    const demand = new Map<Card, Map<number, number>>();
     const gold: Record<number, number> = {};
     this.map.tiles.forEach((tile, h) => {
       if (tile.number !== sum || h === this.robber) return;
@@ -599,6 +600,17 @@ export class EverlandsHost implements GameHost {
         demand.set(r, bySeat);
       }
     });
+    if (this.settings.features.fish && FISH_ROLLS.includes(sum)) {
+      const fish = new Map<number, number>();
+      this.map.tiles.forEach((tile, h) => {
+        if (tile.terrain !== 'sea' || h === this.pirate) return;
+        for (const v of geo.hexCorners[h]) {
+          const b = this.buildings[v];
+          if (b && !this.seats[b.seat].gone) fish.set(b.seat, (fish.get(b.seat) ?? 0) + (b.city ? 2 : 1));
+        }
+      });
+      if (fish.size) demand.set('fish', fish);
+    }
     const gains: Record<number, Partial<Hand>> = {};
     for (const [r, bySeat] of demand) {
       const total = [...bySeat.values()].reduce((x, y) => x + y, 0);
@@ -615,7 +627,7 @@ export class EverlandsHost implements GameHost {
       }
     }
     if (Object.keys(gains).length) this.addLog({ k: 'produce', gains });
-    const bankLeft = handTotal(this.bank);
+    const bankLeft = handTotal(this.bank) - this.bank.fish;
     this.pending = {};
     for (const [seat, n] of Object.entries(gold)) if (bankLeft > 0) this.pending[Number(seat)] = n;
     this.phase = Object.keys(this.pending).length ? 'gold' : 'main';
@@ -624,7 +636,7 @@ export class EverlandsHost implements GameHost {
   private discard(seat: number, hand: Hand | null): boolean {
     const s = this.seats[seat];
     if (!hand || handTotal(hand) !== this.pending[seat] || !hasCards(s.hand, hand)) return false;
-    for (const r of RESOURCES) {
+    for (const r of CARDS) {
       s.hand[r] -= hand[r];
       this.bank[r] += hand[r];
     }
@@ -635,8 +647,8 @@ export class EverlandsHost implements GameHost {
   }
 
   private pickGold(seat: number, hand: Hand | null): boolean {
-    const want = Math.min(this.pending[seat], handTotal(this.bank));
-    if (!hand || handTotal(hand) !== want || !hasCards(this.bank, hand)) return false;
+    const want = Math.min(this.pending[seat], handTotal(this.bank) - this.bank.fish);
+    if (!hand || hand.fish || handTotal(hand) !== want || !hasCards(this.bank, hand)) return false;
     for (const r of RESOURCES) {
       this.seats[seat].hand[r] += hand[r];
       this.bank[r] -= hand[r];
@@ -663,11 +675,11 @@ export class EverlandsHost implements GameHost {
     return true;
   }
 
-  private randomCard(hand: Hand): Resource | null {
+  private randomCard(hand: Hand): Card | null {
     const total = handTotal(hand);
     if (total === 0) return null;
     let pick = Math.floor(this.random() * total);
-    for (const r of RESOURCES) {
+    for (const r of CARDS) {
       if (pick < hand[r]) return r;
       pick -= hand[r];
     }
@@ -771,7 +783,7 @@ export class EverlandsHost implements GameHost {
   }
 
   private bankTrade(seat: number, give: unknown, get: unknown): boolean {
-    if (!isResource(give) || !isResource(get) || give === get) return false;
+    if (!isCard(give) || !isResource(get) || give === get) return false;
     const rate = tradeRates(this.view(), seat)[give];
     const hand = this.seats[seat].hand;
     if (hand[give] < rate || this.bank[get] <= 0) return false;
@@ -789,7 +801,7 @@ export class EverlandsHost implements GameHost {
     const a = this.seats[t.seat].hand;
     const b = this.seats[seat].hand;
     if (!hasCards(a, t.give) || !hasCards(b, t.get)) return false;
-    for (const r of RESOURCES) {
+    for (const r of CARDS) {
       a[r] += t.get[r] - t.give[r];
       b[r] += t.give[r] - t.get[r];
     }

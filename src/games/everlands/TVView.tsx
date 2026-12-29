@@ -7,7 +7,7 @@ import type { TVGameProps } from '../types';
 import { Board, hexScreenPos, type BoardProps } from './Board';
 import { FEATURES } from './features';
 import { RESOURCE_COLORS, ResourceIcon } from './icons';
-import { MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, type ElPublicState, type Hand, type LogEntry, type Resource } from './rules';
+import { CARDS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, tileGives, type Card, type ElPublicState, type Hand, type LogEntry } from './rules';
 import { Cards, Die, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
@@ -16,7 +16,7 @@ const ROLL_MS = 2400;
 const FLIGHT_MS = 1300;
 
 type Fx = NonNullable<BoardProps['fx']>;
-interface Flight { id: number; hex: number; seat: number; resource: Resource; delay: number }
+interface Flight { id: number; hex: number; seat: number; resource: Card; delay: number }
 interface Payout { seq: number; gains: Record<number, number>; landed: Record<number, number> }
 
 let flightIds = 0;
@@ -27,12 +27,13 @@ function planFlights(state: ElPublicState, gains: Record<number, Partial<Hand>>,
   const flights: Flight[] = [];
   for (const [key, hand] of Object.entries(gains)) {
     const seat = Number(key);
-    for (const resource of RESOURCES) {
+    for (const resource of CARDS) {
       const count = hand[resource] ?? 0;
       if (!count) continue;
+      const fish = resource === 'fish';
       const sources = state.tiles.flatMap((t, h) =>
-        TERRAIN_RESOURCE[t.terrain] === resource
-        && (sum === null || (t.number === sum && h !== state.robber))
+        tileGives(t, resource)
+        && (sum === null || (fish ? h !== state.pirate : t.number === sum && h !== state.robber))
         && geo.hexCorners[h].some((v) => state.buildings[v]?.seat === seat)
           ? [h]
           : [],

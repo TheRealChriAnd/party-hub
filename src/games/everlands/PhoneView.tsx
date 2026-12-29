@@ -9,8 +9,8 @@ import { FEATURES } from './features';
 import { ResourceIcon } from './icons';
 import {
   COSTS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
-  canBuildCity, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
-  type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
+  cardKinds, canBuildCity, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
+  type Card, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
 import { PanZoom } from './PanZoom';
 import { Cards, Dice, promptFor, seatNames, useLater } from './shared';
@@ -28,11 +28,14 @@ function Section({ title, children, className = '' }: { title?: string; children
   );
 }
 
-function HandRow({ hand }: { hand: Hand }) {
+/** One equal column per card kind (5, or 6 with fish). */
+const cols = (kinds: readonly Card[]) => ({ gridTemplateColumns: `repeat(${kinds.length}, minmax(0, 1fr))` });
+
+function HandRow({ hand, kinds }: { hand: Hand; kinds: readonly Card[] }) {
   const t = useT(STRINGS);
   return (
-    <div className="grid grid-cols-5 gap-1.5" aria-label={t.hand}>
-      {RESOURCES.map((r) => (
+    <div className="grid gap-1.5" style={cols(kinds)} aria-label={t.hand}>
+      {kinds.map((r) => (
         <div key={r} className={`flex flex-col items-center rounded-xl border border-white/[0.07] bg-white/[0.03] py-1.5 transition-opacity ${hand[r] ? '' : 'opacity-40'}`}>
           <ResourceIcon resource={r} className="size-7" />
           <span key={hand[r]} className="animate-bump text-lg font-semibold tabular-nums leading-tight">{hand[r]}</span>
@@ -44,11 +47,11 @@ function HandRow({ hand }: { hand: Hand }) {
 }
 
 /** +/- per resource. `limit` caps each resource, `max` caps the total. */
-function Counter({ value, onChange, limit, max }: { value: Hand; onChange(h: Hand): void; limit?: Partial<Hand>; max?: number }) {
+function Counter({ value, onChange, limit, max, kinds = RESOURCES }: { value: Hand; onChange(h: Hand): void; limit?: Partial<Hand>; max?: number; kinds?: readonly Card[] }) {
   const total = handTotal(value);
   return (
-    <div className="grid grid-cols-5 gap-1.5">
-      {RESOURCES.map((r) => {
+    <div className="grid gap-1.5" style={cols(kinds)}>
+      {kinds.map((r) => {
         const canAdd = (limit?.[r] ?? Infinity) > value[r] && (max === undefined || total < max);
         return (
           <div key={r} className="flex flex-col items-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] py-1.5">
@@ -67,13 +70,13 @@ function Counter({ value, onChange, limit, max }: { value: Hand; onChange(h: Han
   );
 }
 
-function Picker({ title, count, limit, onDone, onCancel }: { title: string; count: number; limit: Partial<Hand>; onDone(h: Hand): void; onCancel?(): void }) {
+function Picker({ title, count, limit, kinds, onDone, onCancel }: { title: string; count: number; limit: Partial<Hand>; kinds?: readonly Card[]; onDone(h: Hand): void; onCancel?(): void }) {
   const t = useT(STRINGS);
   const [hand, setHand] = useState(emptyHand);
   const total = handTotal(hand);
   return (
     <Section title={title}>
-      <Counter value={hand} onChange={setHand} limit={limit} max={count} />
+      <Counter value={hand} onChange={setHand} limit={limit} max={count} kinds={kinds} />
       <div className="flex gap-2">
         {onCancel && <button className="btn btn-secondary flex-1 py-3" onClick={onCancel}>{t.cancel}</button>}
         <button className="btn btn-primary flex-1 py-3" disabled={total !== count} onClick={() => onDone(hand)}>
@@ -185,7 +188,8 @@ function OfferCard({ state, names, seat, hand, act }: { state: ElPublicState; na
 function TradePanel({ state, priv, names, act }: { state: ElPublicState; priv: ElPrivateState; names: string[]; act(a: ElAction): void }) {
   const t = useT(STRINGS);
   const rates = tradeRates(state, priv.seat);
-  const [give, setGive] = useState<Resource | null>(null);
+  const kinds = cardKinds(state.settings);
+  const [give, setGive] = useState<Card | null>(null);
   const [offerGive, setOfferGive] = useState(emptyHand);
   const [offerGet, setOfferGet] = useState(emptyHand);
   const mine = state.trade?.seat === priv.seat ? state.trade : null;
@@ -194,8 +198,8 @@ function TradePanel({ state, priv, names, act }: { state: ElPublicState; priv: E
     <div className="flex flex-col gap-4">
       <Section title={t.bankTrade}>
         <div className="text-sm text-white/55">{t.youGive}</div>
-        <div className="grid grid-cols-5 gap-1.5">
-          {RESOURCES.map((r) => (
+        <div className="grid gap-1.5" style={cols(kinds)}>
+          {kinds.map((r) => (
             <button
               key={r}
               aria-pressed={give === r}
@@ -233,12 +237,12 @@ function TradePanel({ state, priv, names, act }: { state: ElPublicState; priv: E
         ) : (
           <>
             <div className="text-sm text-white/55">{t.youGive}</div>
-            <Counter value={offerGive} onChange={setOfferGive} limit={priv.hand} />
+            <Counter value={offerGive} onChange={setOfferGive} limit={priv.hand} kinds={kinds} />
             <div className="text-sm text-white/55">{t.youGet}</div>
-            <Counter value={offerGet} onChange={setOfferGet} />
+            <Counter value={offerGet} onChange={setOfferGet} kinds={kinds} />
             <button
               className="btn btn-primary py-3"
-              disabled={!handTotal(offerGive) || !handTotal(offerGet) || RESOURCES.some((r) => offerGive[r] && offerGet[r])}
+              disabled={!handTotal(offerGive) || !handTotal(offerGet) || kinds.some((r) => offerGive[r] && offerGet[r])}
               onClick={() => {
                 act({ type: 'OFFER_TRADE', give: offerGive, get: offerGet });
                 setOfferGive(emptyHand());
@@ -519,7 +523,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const pendingMine = state.pending[seat];
   if (state.phase === 'discard') {
     panel = pendingMine
-      ? <Picker key={state.log.length} title={t.discardTitle(pendingMine)} count={pendingMine} limit={priv.hand} onDone={(h) => act({ type: 'DISCARD', hand: h })} />
+      ? <Picker key={state.log.length} title={t.discardTitle(pendingMine)} count={pendingMine} limit={priv.hand} kinds={cardKinds(state.settings)} onDone={(h) => act({ type: 'DISCARD', hand: h })} />
       : <Waiting text={t.promptDiscard} />;
   } else if (state.phase === 'gold') {
     const count = Math.min(pendingMine ?? 0, handTotal(state.bank));
@@ -613,7 +617,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
 
       {hint && <div className="animate-enter text-center text-sm text-accent-soft">{hint}</div>}
       {confirm}
-      <HandRow hand={priv.hand} />
+      <HandRow hand={priv.hand} kinds={cardKinds(state.settings)} />
       {panel}
     </div>
   );

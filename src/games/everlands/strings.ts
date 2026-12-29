@@ -1,10 +1,10 @@
 import type { Dictionary } from '../../core/i18n';
-import type { DevCard, Piece, Resource, Terrain } from './rules';
+import type { Card, DevCard, Piece, Terrain } from './rules';
 
 const en = {
   title: 'Everlands',
   description: 'Settle the home island, sail to new shores and trade your way to victory. For 3–6 players.',
-  resources: { timber: 'Timber', clay: 'Clay', wool: 'Wool', grain: 'Grain', ore: 'Ore' } as Record<Resource, string>,
+  resources: { timber: 'Timber', clay: 'Clay', wool: 'Wool', grain: 'Grain', ore: 'Ore', fish: 'Fish' } as Record<Card, string>,
   terrains: {
     forest: 'Forest', hills: 'Hills', pasture: 'Pasture', fields: 'Fields', mountains: 'Mountains',
     desert: 'Desert', gold: 'Gold river', sea: 'Sea', fog: 'Fog',
@@ -136,7 +136,7 @@ const en = {
 const sv: typeof en = {
   title: 'Everlands',
   description: 'Bygg upp hemön, segla till nya stränder och handla dig till seger. För 3–6 spelare.',
-  resources: { timber: 'Trä', clay: 'Lera', wool: 'Ull', grain: 'Säd', ore: 'Malm' },
+  resources: { timber: 'Trä', clay: 'Lera', wool: 'Ull', grain: 'Säd', ore: 'Malm', fish: 'Fisk' },
   terrains: {
     forest: 'Skog', hills: 'Kullar', pasture: 'Betesmark', fields: 'Åkrar', mountains: 'Berg',
     desert: 'Öken', gold: 'Guldflod', sea: 'Hav', fog: 'Dimma',

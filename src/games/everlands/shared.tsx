@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LobbyState } from '../../core/protocol';
 import { ResourceIcon } from './icons';
-import { RESOURCES, type ElPublicState, type Hand, type LogEntry } from './rules';
+import { CARDS, type ElPublicState, type Hand, type LogEntry } from './rules';
 import type { STRINGS } from './strings';
 
 type T = (typeof STRINGS)['en'];
@@ -56,7 +56,7 @@ export function Dice({ dice, className }: { dice: ElPublicState['dice']; classNa
 
 /** Inline list of resource icons with counts, e.g. for trades and production. */
 export function Cards({ hand, size = 'size-5', className = '' }: { hand: Partial<Hand>; size?: string; className?: string }) {
-  const entries = RESOURCES.filter((r) => (hand[r] ?? 0) > 0);
+  const entries = CARDS.filter((r) => (hand[r] ?? 0) > 0);
   return (
     <span className={`inline-flex flex-wrap items-center gap-x-[0.5em] gap-y-1 ${className}`}>
       {entries.map((r) => (

@@ -2,7 +2,14 @@ import { buildGeometry, type Geometry, type HexCoord } from './hex';
 
 export const RESOURCES = ['timber', 'clay', 'wool', 'grain', 'ore'] as const;
 export type Resource = (typeof RESOURCES)[number];
-export type Hand = Record<Resource, number>;
+/** Every card kind a hand can hold. Fish only comes from the sea (feature fish) and can't be built with. */
+export const CARDS = [...RESOURCES, 'fish'] as const;
+export type Card = (typeof CARDS)[number];
+export type Hand = Record<Card, number>;
+/** Rolls on which sea tiles next to villages give fish (feature fish). */
+export const FISH_ROLLS = [2, 3, 11, 12];
+/** Fish trades with the bank at this rate for any resource. */
+export const FISH_RATE = 2;
 
 export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert' | 'gold' | 'sea' | 'fog';
 
@@ -114,7 +121,7 @@ export type LogEntry = { seq: number } & (
   | { k: 'splash'; seat: number; at: number }
   | { k: 'longest'; seat: number | null }
   | { k: 'army'; seat: number }
-  | { k: 'shortage'; resource: Resource }
+  | { k: 'shortage'; resource: Card }
   | { k: 'win'; seat: number }
 );
 
@@ -170,7 +177,7 @@ export type ElAction =
   | { type: 'BUY_DEV' }
   | { type: 'PLAY_DEV'; card: Exclude<DevCard, 'vp'>; resources?: Resource[] }
   | { type: 'MOVE_SHIP'; from: number; to: number }
-  | { type: 'BANK_TRADE'; give: Resource; get: Resource }
+  | { type: 'BANK_TRADE'; give: Card; get: Resource }
   | { type: 'OFFER_TRADE'; give: Partial<Hand>; get: Partial<Hand> }
   | { type: 'CANCEL_TRADE' }
   | { type: 'ACCEPT_TRADE'; id: number }
@@ -180,14 +187,19 @@ export type ElAction =
 
 // ---------- hands ----------
 
-export const emptyHand = (): Hand => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
+export const emptyHand = (): Hand => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, fish: 0 });
+
+/** Card kinds in play for these settings (fish only with the fish feature). */
+export function cardKinds(settings: Settings): readonly Card[] {
+  return settings.features.fish ? CARDS : RESOURCES;
+}
 
 export function handTotal(h: Partial<Hand>): number {
-  return RESOURCES.reduce((s, r) => s + (h[r] ?? 0), 0);
+  return CARDS.reduce((s, r) => s + (h[r] ?? 0), 0);
 }
 
 export function hasCards(hand: Hand, need: Partial<Hand>): boolean {
-  return RESOURCES.every((r) => hand[r] >= (need[r] ?? 0));
+  return CARDS.every((r) => hand[r] >= (need[r] ?? 0));
 }
 
 /** Validates an untrusted hand from a phone: whole non-negative numbers for known resources only. */
@@ -195,14 +207,23 @@ export function cleanHand(raw: unknown): Hand | null {
   if (!raw || typeof raw !== 'object') return null;
   const out = emptyHand();
   for (const [k, v] of Object.entries(raw)) {
-    if (!(RESOURCES as readonly string[]).includes(k) || !Number.isInteger(v) || (v as number) < 0 || (v as number) > 99) return null;
-    out[k as Resource] = v as number;
+    if (!isCard(k) || !Number.isInteger(v) || (v as number) < 0 || (v as number) > 99) return null;
+    out[k] = v as number;
   }
   return out;
 }
 
 export function isResource(x: unknown): x is Resource {
   return typeof x === 'string' && (RESOURCES as readonly string[]).includes(x);
+}
+
+export function isCard(x: unknown): x is Card {
+  return typeof x === 'string' && (CARDS as readonly string[]).includes(x);
+}
+
+/** Whether this tile is where a card of this kind comes from (fish: any sea tile). */
+export function tileGives(tile: Tile, card: Card): boolean {
+  return card === 'fish' ? tile.terrain === 'sea' : TERRAIN_RESOURCE[tile.terrain] === card;
 }
 
 // ---------- board view ----------
@@ -325,10 +346,10 @@ export function longestRoute(view: BoardView, seat: number): number {
   return best;
 }
 
-/** Best bank rate per resource: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor. */
+/** Best bank rate per card: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor; fish is always 2:1. */
 export function tradeRates(view: BoardView, seat: number): Hand {
   const geo = geometryFor(view.tiles);
-  const rates: Hand = { timber: 4, clay: 4, wool: 4, grain: 4, ore: 4 };
+  const rates: Hand = { timber: 4, clay: 4, wool: 4, grain: 4, ore: 4, fish: FISH_RATE };
   for (const h of view.harbors) {
     if (!geo.edges[h.edge].v.some((v) => ownBuilding(view, seat, v))) continue;
     for (const r of RESOURCES) {

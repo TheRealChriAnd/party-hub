@@ -53,7 +53,7 @@ function begin(g: ReturnType<typeof setup>) {
   g.host.handleAction('p0', { type: 'BEGIN' });
 }
 
-const hand = (h: Partial<Hand>): Hand => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, ...h });
+const hand = (h: Partial<Hand>): Hand => ({ timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, fish: 0, ...h });
 
 describe('hex geometry', () => {
   it('a 19-hex island has 54 corners and 72 sides', () => {
@@ -361,3 +361,56 @@ function firstCards(h: Hand, n: number): Partial<Hand> {
   }
   return out;
 }
+
+/** A fresh 3-player game with one village of seat 0 on a coast corner touching `seaCount` sea tiles. */
+function coast(fish: boolean, seaCount: number) {
+  const g = setup(3);
+  if (fish) g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'fish', on: true });
+  placeAll(g);
+  const h = g.host;
+  const geo = geometryFor(h.map.tiles);
+  const sea = (x: number) => h.map.tiles[x].terrain === 'sea';
+  const v = geo.vertices.findIndex((c) => c.hexes.filter(sea).length === seaCount && c.hexes.length === 3);
+  h.buildings = { [v]: { seat: 0, city: false } };
+  h.seats.forEach((s) => (s.hand = hand({})));
+  h.pirate = h.map.tiles.findIndex((_, x) => sea(x) && !geo.vertices[v].hexes.includes(x));
+  return { g, h, v, seaHexes: geo.vertices[v].hexes.filter(sea) };
+}
+
+describe('feature: fish', () => {
+  it('sea tiles next to a village give fish on 2, 3, 11 and 12 only', () => {
+    const { h } = coast(true, 2);
+    h.produce(6);
+    expect(h.seats[0].hand.fish).toBe(0);
+    h.produce(12);
+    expect(h.seats[0].hand.fish).toBe(2);
+    h.produce(3);
+    expect(h.seats[0].hand.fish).toBe(4);
+  });
+
+  it('a city doubles the catch and the pirate blocks its tile', () => {
+    const { h, v, seaHexes } = coast(true, 2);
+    h.buildings[v].city = true;
+    h.pirate = seaHexes[0];
+    h.produce(2);
+    expect(h.seats[0].hand.fish).toBe(2);
+  });
+
+  it('gives no fish when the feature is off', () => {
+    const { h } = coast(false, 2);
+    h.produce(12);
+    expect(h.seats[0].hand.fish).toBe(0);
+    expect(h.bank.fish).toBe(0);
+  });
+
+  it('trades fish 2:1 with the bank, but the bank never sells fish', () => {
+    const { g, h } = coast(true, 1);
+    h.phase = 'main';
+    h.current = 0;
+    h.seats[0].hand = hand({ fish: 3, ore: 4 });
+    g.act(0, { type: 'BANK_TRADE', give: 'fish', get: 'clay' });
+    expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
+    g.act(0, { type: 'BANK_TRADE', give: 'ore', get: 'fish' as never });
+    expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
+  });
+});
