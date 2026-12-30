@@ -57,6 +57,8 @@ export interface BoardProps {
   lifting?: { seq: number; hexes: number[] } | null;
   /** Pauses the small ambient motions, e.g. while cards fly, so the effects get the frame budget. */
   calm?: boolean;
+  /** No ambient motion at all (waves, clouds, plants, animals, smoke) – used on phones to save battery. */
+  still?: boolean;
   className?: string;
 }
 
@@ -853,7 +855,7 @@ const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toF
 
 function BoardImpl({
   state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false,
-  highlight, moving = null, selected, onPick, rolled, fx, lifting, calm = false, className = '',
+  highlight, moving = null, selected, onPick, rolled, fx, lifting, calm = false, still = false, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
@@ -1012,12 +1014,12 @@ function BoardImpl({
 
 
   return (
-    <div className={`${className}${calm ? ' el-calm' : ''}${LITE ? ' el-lite' : ''}`}>
+    <div className={`${className}${calm ? ' el-calm' : ''}${still ? ' el-still' : ''}${LITE ? ' el-lite' : ''}`}>
       {/* Sea-coloured backdrop: if a weak GPU drops a layer for a frame it shows sea, not black. */}
       <div className="relative size-full" style={{ background: PALETTE.sea.top }}>
     {/* Still terrain sits in its own layers; the waves and clouds are layers the compositor slides without repainting anything. */}
     <Layer viewBox={viewBox} content={terrain.seaImage} />
-    {terrain.waves.map((content, n) => (
+    {(still ? terrain.waves.slice(0, 1) : terrain.waves).map((content, n) => (
       <Layer key={n} viewBox={viewBox} content={content} className={`el-waves-${n ? 'b' : 'a'}`} />
     ))}
     {terrain.fish.length > 0 && (

@@ -390,6 +390,14 @@ button:disabled {
 .el-calm :is(.el-sway, .el-sway-fast, .el-walk, .el-graze, .el-swim, .el-smoke, .el-bob) {
   animation-play-state: paused;
 }
+/* Phones: a still map saves battery. Highlights and build effects still play. */
+.el-still :is(.el-waves-a, .el-waves-b, .el-clouds-a, .el-clouds-b, .el-sway, .el-sway-fast, .el-walk, .el-graze, .el-swim, .el-bob) {
+  animation: none;
+  will-change: auto;
+}
+.el-still .el-smoke {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -436,4 +444,34 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .cc-deal, .cc-drop, .cc-fill, .cc-win, .cc-glow { animation: none; }
   .cc-flip { transition: none; }
+}
+
+/* QR scanner viewfinder */
+.qr-frame {
+  background:
+    linear-gradient(white, white) top left / 2.5rem 4px, linear-gradient(white, white) top left / 4px 2.5rem,
+    linear-gradient(white, white) top right / 2.5rem 4px, linear-gradient(white, white) top right / 4px 2.5rem,
+    linear-gradient(white, white) bottom left / 2.5rem 4px, linear-gradient(white, white) bottom left / 4px 2.5rem,
+    linear-gradient(white, white) bottom right / 2.5rem 4px, linear-gradient(white, white) bottom right / 4px 2.5rem;
+  background-repeat: no-repeat;
+}
+@keyframes qr-line {
+  0%, 100% { top: 12%; }
+  50% { top: 88%; }
+}
+.qr-line { animation: qr-line 2.4s ease-in-out infinite; }
+
+/* Stock Fever */
+@keyframes sf-paper {
+  0% { opacity: 0; transform: translateY(40vh) rotate(-14deg) scale(0.6); }
+  65% { opacity: 1; transform: translateY(-0.5rem) rotate(1.5deg) scale(1.02); }
+  100% { opacity: 1; transform: rotate(-1deg); }
+}
+.sf-paper { animation: sf-paper 0.9s var(--ease-out-expo) 0.9s both; }
+@keyframes sf-pop {
+  from { opacity: 0; transform: translateY(0.75rem) scale(0.7); }
+}
+.sf-pop { animation: sf-pop 0.5s var(--ease-spring) both; }
+@media (prefers-reduced-motion: reduce) {
+  .sf-paper, .sf-pop { animation: none; }
 }

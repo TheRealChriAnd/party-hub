@@ -20,6 +20,7 @@ and the TV, every phone and the word list follow it.
 | 🗣️ **Word Rush** (*Ordjakten*) | 2–16 | Teams race the clock: describe the secret word to your teammates without saying it. |
 | 🏝️ **Everlands** | 3–6 | Settle islands, trade resources and sail to new shores. A trading and building game for 3–6 players. |
 | 🃏 **Cheeky Cards** (*Fräckt & Fyndigt*) | 3–16 | Fill in the blank with the funniest card from your hand. A judge (or everyone) picks the winner. |
+| 📈 **Stock Fever** (*Aktiefeber*) | 2–8 | Roll the dice to move the market, then buy low and sell high. The richest player wins. |
 
 ## Run locally
 
@@ -32,7 +33,8 @@ npm run dev
 
 - **TV:** open `http://localhost:5173/tv/` (click "🔊 Click for sound" to enable sound).
   Add `?lang=sv` or `?lang=en` to override the browser's language.
-- **Phones:** scan the QR code on the TV (phones must be on the same Wi-Fi). You can also
+- **Phones:** scan the QR code on the TV (phones must be on the same Wi-Fi), or tap the scan button
+  next to the room code in the app. You can also
   test on one computer by opening `http://localhost:5173/` in a few separate windows.
 
 | Command | What it does |
@@ -260,6 +262,21 @@ src/games/<game-id>/  One folder per game (plugin)
 - The first player to reach the target score wins.
 - The decks are in `src/games/cheeky-cards/cards.en.ts` and `cards.sv.ts`. Family deck:
   60 questions and 240 answers. 18+ deck: 40 questions and 160 answers.
+
+### Stock Fever rules
+
+- Six fictional companies start at 100 and everyone starts with 10,000 in cash.
+- On your turn you roll three dice: **company**, **move** (up, up, down, down, dividend,
+  news) and **amount** (5–30). Prices stay between 10 and 300.
+- **Dividend:** if the stock trades at 100 or more, shareholders get the rolled amount per share.
+- **News:** a random headline moves one or more stocks, or hands out or takes cash.
+- After rolling you may buy and sell any shares, then you end your turn.
+- **Loans** (optional): borrow in steps of 1,000, up to 10,000. You pay 10% interest at the end
+  of each round. Unpaid interest is added to the loan.
+- **Game length** (chosen by the VIP): a fixed number of rounds, or race to a target fortune
+  (the game ends after the round in which someone reaches it). Net worth = cash + shares − loan.
+- The news cards are in src/games/stock-fever/news.ts. The texts are in strings.ts.
+- On the phone, the Everlands map does not animate, to save battery. The TV keeps all the animations.
 
 ## Security & privacy
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is

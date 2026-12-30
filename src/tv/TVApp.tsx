@@ -279,22 +279,22 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
         </div>
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col gap-8">
+      <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${compact ? 'gap-6' : 'gap-8'}`}>
         <header className="animate-enter"><Logo className="text-3xl" /></header>
 
         <section className="animate-enter" style={{ animationDelay: '100ms' }}>
-          <h2 className="eyebrow mb-4 text-base">{t.chooseGame}</h2>
-          <div className={`grid gap-5 ${compact ? 'grid-cols-1 gap-3' : 'grid-cols-2'}`}>
+          <h2 className={`eyebrow text-base ${compact ? 'mb-3' : 'mb-4'}`}>{t.chooseGame}</h2>
+          <div className={`grid grid-cols-2 ${compact ? 'gap-4' : 'gap-5'}`}>
             {GAMES.map((g) => {
               const selected = g.id === lobby.selectedGameId;
               const Icon = g.icon;
               const info = (
                 <>
-                  <div className={`flex items-baseline gap-4 font-semibold tracking-tight ${compact ? 'text-2xl' : 'text-3xl'}`}>
+                  <div className={`flex flex-wrap items-baseline gap-x-4 font-semibold tracking-tight ${compact ? 'text-2xl' : 'text-3xl'}`}>
                     {g.text[lobby.lang].title}
                     {compact && <span className="flex items-center gap-1.5 text-sm font-normal tracking-normal text-white/40"><Users className="size-4" /> {t.playerRange(g.minPlayers, g.maxPlayers)}</span>}
                   </div>
-                  <div className={`leading-snug text-white/55 ${compact ? 'line-clamp-1 text-base' : 'text-lg'}`}>{g.text[lobby.lang].description}</div>
+                  <div className={`leading-snug text-white/55 ${compact ? 'line-clamp-2 text-base' : 'text-lg'}`}>{g.text[lobby.lang].description}</div>
                   {!compact && (
                     <div className="flex items-center gap-2 text-base text-white/40">
                       <Users className="size-5" /> {t.playerRange(g.minPlayers, g.maxPlayers)}
@@ -305,11 +305,11 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
               return (
                 <div
                   key={g.id}
-                  className={`flex rounded-[1.75rem] border transition-all duration-500 ${compact ? 'items-center gap-5 px-6 py-3.5' : 'flex-col gap-3 p-7'} ${
+                  className={`flex rounded-[1.75rem] border transition-all duration-500 ${compact ? 'items-center gap-4 p-4' : 'flex-col gap-3 p-7'} ${
                     selected ? 'border-accent/50 bg-accent/[0.07] shadow-[0_30px_80px_-40px_rgb(251_191_36/0.5)]' : 'border-white/[0.08] bg-white/[0.03]'
                   }`}
                 >
-                  <span className={`grid size-16 shrink-0 place-items-center rounded-2xl transition-colors duration-500 ${selected ? 'bg-accent text-ink' : 'bg-white/[0.06]'}`}>
+                  <span className={`grid shrink-0 place-items-center rounded-2xl ${compact ? 'size-14' : 'size-16'} transition-colors duration-500 ${selected ? 'bg-accent text-ink' : 'bg-white/[0.06]'}`}>
                     <Icon className="size-8" strokeWidth={1.75} />
                   </span>
                   {compact ? <div className="flex min-w-0 flex-col gap-1">{info}</div> : info}
@@ -325,13 +325,13 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
         </section>
 
         <section className="animate-enter mt-auto" style={{ animationDelay: '200ms' }}>
-          <h2 className="eyebrow mb-4 text-base">{t.playersCount(connected.length)}</h2>
+          <h2 className={`eyebrow text-base ${compact ? 'mb-3' : 'mb-4'}`}>{t.playersCount(connected.length)}</h2>
           <div className="flex min-h-14 flex-wrap gap-3">
             {lobby.players.map((p) => <PlayerChip key={p.id} player={p} size="lg" />)}
             {lobby.players.length === 0 && <div className="animate-breathe text-2xl text-white/45">{t.waitingForPlayers}</div>}
           </div>
           {vip && (
-            <div className="mt-5 flex items-center gap-3 text-xl text-white/55">
+            <div className={`flex items-center gap-3 text-xl text-white/55 ${compact ? 'mt-3' : 'mt-5'}`}>
               <Crown className="size-6 text-accent" /> <span><b className="font-semibold text-zinc-100">{vip.name}</b> {t.vipChooses}</span>
             </div>
           )}

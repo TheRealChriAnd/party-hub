@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Cast, Check, Crown, Download, LoaderCircle, LogOut, Maximize, Menu, Minimize, MonitorPlay, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { ArrowRight, Cast, Check, Crown, Download, LoaderCircle, LogOut, Maximize, Menu, Minimize, MonitorPlay, Play, ScanQrCode, Square, TriangleAlert, Tv, X } from 'lucide-react';
 import { detectLang, isLang, LANG_LABELS, LANGS, LangContext, useLang, useT, type Lang } from '../core/i18n';
 import { normalizeRoomCode, sanitizeName } from '../core/ids';
 import { MAX_NAME_LENGTH } from '../core/protocol';
@@ -10,6 +10,7 @@ import { GAMES, getGame } from '../games/registry';
 import { errorText, GameClient, LAST_ROOM_KEY, loadSession } from './client';
 import { castWatch, getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
+import { QrScanner } from './QrScanner';
 import { requestLocalNetworkAccess } from './localNetwork';
 import { canFullscreen, canInstall, enterFullscreen, installApp, isFullscreen, subscribeDisplay, toggleFullscreen } from './fullscreen';
 
@@ -126,6 +127,14 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
   );
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [askingLna, setAskingLna] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const onScanned = useCallback((code: string) => {
+    setRoom(code);
+    setScanning(false);
+    if (!nameInput.current?.value.trim()) nameInput.current?.focus();
+  }, []);
+  const closeScanner = useCallback(() => setScanning(false), []);
   const cast = useSyncExternalStore(subscribeCast, getCastSnapshot);
   const [castRoom, setCastRoom] = useState(cast.roomCode);
   if (cast.roomCode !== castRoom) {
@@ -166,19 +175,25 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
       <form onSubmit={submit} className="card animate-enter flex flex-col gap-5 p-5" style={{ animationDelay: '80ms' }}>
         <label className="flex flex-col gap-2">
           <span className="eyebrow">{t.roomCodeLabel}</span>
-          <input
-            value={room}
-            onChange={(e) => setRoom(normalizeRoomCode(e.target.value))}
-            placeholder="ABCD"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            className="field py-3.5 pl-[0.5em] text-center text-3xl font-semibold tracking-[0.5em] uppercase"
-          />
+          <div className="flex gap-2">
+            <input
+              value={room}
+              onChange={(e) => setRoom(normalizeRoomCode(e.target.value))}
+              placeholder="ABCD"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              className="field min-w-0 flex-1 py-3.5 pl-[0.5em] text-center text-3xl font-semibold tracking-[0.5em] uppercase"
+            />
+            <button type="button" onClick={() => setScanning(true)} aria-label={t.scanQr} title={t.scanQr} className="btn btn-secondary aspect-square shrink-0 p-0 px-4">
+              <ScanQrCode className="size-7" />
+            </button>
+          </div>
         </label>
         <label className="flex flex-col gap-2">
           <span className="eyebrow">{t.nameLabel}</span>
           <input
+            ref={nameInput}
             value={name}
             onChange={(e) => setName(e.target.value.slice(0, MAX_NAME_LENGTH))}
             placeholder={t.namePlaceholder}
@@ -217,6 +232,7 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
         </a>
         <LangPicker value={lang} onPick={onPickLang} />
       </div>
+      {scanning && <QrScanner onRoom={onScanned} onClose={closeScanner} />}
     </div>
   );
 }

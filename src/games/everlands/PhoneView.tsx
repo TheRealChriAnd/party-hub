@@ -859,7 +859,7 @@ function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: El
       </div>
 
       <PanZoom className="h-[42svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]" focusKey={target && target.ids.length ? `${target.kind}:${target.ids.join()}` : null}>
-        <Board state={state} crop fill highlight={highlight} moving={moving ? ui.shipFrom : null} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
+        <Board state={state} crop fill still highlight={highlight} moving={moving ? ui.shipFrom : null} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
       </PanZoom>
 
       {hint && <div className="animate-enter text-center text-sm text-accent-soft">{hint}</div>}
@@ -936,7 +936,7 @@ export default function EverlandsPhone({ state, privateState, lobby, me, sendAct
           <div className="text-sm text-white/50">{t.watchingHelp}</div>
         </div>
         <PanZoom className="h-[50svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]">
-          <Board state={state} crop className="size-full" />
+          <Board state={state} crop still className="size-full" />
         </PanZoom>
         <div className="text-center text-sm text-white/60">{promptFor(state, t, names)}</div>
       </div>
