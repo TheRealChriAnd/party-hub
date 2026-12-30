@@ -327,10 +327,16 @@ function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, sh
  */
 export const isVillageCorner = (vertex: { y: number }) => ((vertex.y % 3) + 3) % 3 === 1;
 
+/**
+ * The board's outer ring of sea is cut by the TV's screen edge: only corners that touch a whole
+ * tile are in view, so only those (and the sides between them) can be played.
+ */
+export const isOpenCorner = (geo: Geometry, v: number) => geo.vertices[v].hexes.some((h) => geo.hexNeighbours[h].length === 6);
+
 export function canPlaceSettlement(view: BoardView, seat: number, v: number, initial: boolean): boolean {
   const geo = geometryFor(view.tiles);
   const vertex = geo.vertices[v];
-  if (vertex && !isVillageCorner(vertex)) return false;
+  if (vertex && (!isVillageCorner(vertex) || !isOpenCorner(geo, v))) return false;
   // Fog may hide land, so a corner touching fog counts.
   if (!vertex || view.buildings[v] || vertex.hexes.every((h) => isSea(view.tiles[h]))) return false;
   if (vertex.neighbours.some((n) => view.buildings[n])) return false;
@@ -355,7 +361,7 @@ export function canBuildMetropolis(view: BoardView, seat: number, v: number): bo
 export function canPlaceRoute(view: BoardView, seat: number, e: number, ship: boolean, opts: { ignore?: number } = {}): boolean {
   const geo = geometryFor(view.tiles);
   const edge = geo.edges[e];
-  if (!edge || (view.routes[e] && e !== opts.ignore)) return false;
+  if (!edge || (view.routes[e] && e !== opts.ignore) || !edge.v.every((v) => isOpenCorner(geo, v))) return false;
   if (ship) {
     if (edge.hexes.length < 2 || !seaAt(view, edge.hexes) || edge.hexes.includes(view.pirate)) return false;
   } else if (!landAt(view, edge.hexes)) return false;

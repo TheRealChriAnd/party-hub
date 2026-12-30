@@ -157,7 +157,7 @@ src/games/<game-id>/  One folder per game (plugin)
 
 - Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
   sea, and the last ship of an open route can be moved), villages, cities, development cards,
-  bandit and pirate, longest route (roads + ships), largest army, and gold fields (pick any resource).
+  bandit and pirate, longest route (roads + ships), largest army, and wildlands (a patchwork tile of every terrain: pick any resource).
 - The start is villages only: each player places 2 villages in snake order (no starting roads), and
   the second village pays out its neighbouring resources.
 - Villages only go on every other corner of the grid (the top corner of a hex and its two lower side
@@ -167,8 +167,10 @@ src/games/<game-id>/  One folder per game (plugin)
   30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
 - The TV shows a fullscreen tilted board. The board is sized to fill a 16:9 screen (12×10 hexes
-  for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable; its outer ring is always
-  sea (never fogged), and only the tiles cut by the screen edge are scenery water. Dice rolls appear as a big overlay, the producing tiles
+  for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable land or sea (and fogged
+  with Fog of war). Around it is a ring of sea tiles cut by the screen edge. They are never fogged and
+  still give fish, but only their corners and sides that touch a whole tile can be built on.
+  Waves, sheep, ships and fog clouds have subtle ambient animations. Dice rolls appear as a big overlay, the producing tiles
   light up, and resource cards fly from the tiles to the players who got them. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
@@ -200,7 +202,7 @@ src/games/<game-id>/  One folder per game (plugin)
     roll (fish too) and is worth 3 VP. Max 3 per player.
   - **Scouting:** every road or ship you build (including free ones from Road Building) has a
     50% chance to find 1 card from one of the two tiles beside it. Sea gives fish only with
-    *Fish*, gold gives any card, and tiles under the bandit or pirate give nothing. Works with
+    *Fish*, wildlands give any card, and tiles under the bandit or pirate give nothing. Works with
     or without fog.
 
 ## Security & privacy

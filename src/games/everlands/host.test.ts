@@ -82,14 +82,33 @@ describe('map generation', () => {
     }
   });
 
-  it.each([[4, 12, 10], [6, 15, 13]])('%i players: a full %i×%i board ringed by sea, in both world types', (players, cols, rows) => {
+  it.each([[4, 12, 10], [6, 15, 13]])('%i players: %i×%i whole tiles plus a sea ring cut by the screen edge, in both world types', (players, cols, rows) => {
     for (const scattered of [false, true]) {
       const { tiles } = generateMap(players, seeded(3), { scattered });
-      expect(tiles).toHaveLength(cols * rows);
+      expect(tiles).toHaveLength((cols + 2) * (rows + 2));
       const rim = buildGeometry(tiles).hexNeighbours.flatMap((n, i) => (n.length < 6 ? [i] : []));
-      expect(rim.length).toBe(2 * cols + 2 * rows - 4);
+      expect(rim.length).toBe(2 * (cols + 2) + 2 * (rows + 2) - 4);
       expect(rim.every((i) => tiles[i].terrain === 'sea')).toBe(true);
     }
+  });
+
+  it('only corners touching a whole tile can be played; the cut-off ring still borders them', () => {
+    const g = setup(3, 5);
+    placeAll(g);
+    g.host.phase = 'main';
+    const seat = g.host.current;
+    const geo = geometryFor(g.host.map.tiles);
+    const ring = (h: number) => geo.hexNeighbours[h].length < 6;
+    const open = (v: number) => geo.vertices[v].hexes.some((h) => !ring(h));
+    // A village corner on the ring's inner edge, with an edge leading out of view.
+    const v = geo.vertices.findIndex((x, i) => isVillageCorner(x) && open(i) && x.hexes.some(ring) && x.neighbours.some((n) => !open(n)));
+    g.host.buildings[v] = { seat, city: false };
+    const ships = validRoutes(g.host.view(), seat, true);
+    for (const e of geo.vertices[v].edges) {
+      expect(ships.includes(e)).toBe(geo.edges[e].v.every(open) && geo.edges[e].hexes.some((h) => g.host.map.tiles[h].terrain === 'sea'));
+    }
+    expect(geo.vertices[v].edges.some((e) => !geo.edges[e].v.every(open))).toBe(true);
+    expect(validSettlements(g.host.view(), seat, true).every(open)).toBe(true);
   });
 });
 

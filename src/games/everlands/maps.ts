@@ -38,7 +38,10 @@ type Pool = Partial<Record<Terrain, number>>;
 
 interface MapSpec {
   layout: string[];
-  /** Board size in hexes. Sized so the whole board fills a 16:9 TV, padded with sea on the right/bottom. */
+  /**
+   * Whole hexes that fit a 16:9 TV (all playable; layouts are padded with sea on the right/bottom).
+   * The board adds one ring of sea around them that the screen edge cuts through.
+   */
   cols: number;
   rows: number;
   home: Pool;
@@ -79,15 +82,15 @@ export interface GeneratedMap {
 }
 
 function parseLayout({ layout, cols, rows }: MapSpec): { coord: HexCoord; kind: string }[] {
-  return Array.from({ length: rows }, (_, row) => {
+  const cells: { coord: HexCoord; kind: string }[] = [];
+  for (let row = -1; row <= rows; row++) {
     const line = (layout[row] ?? '').trim().split(/\s+/).filter(Boolean);
-    return Array.from({ length: cols }, (__, col) => line[col] ?? '~');
-  }).flatMap((line, row) =>
-    line.map((kind, col) => ({
-      coord: { q: col - (row - (row & 1)) / 2, r: row },
-      kind,
-    })),
-  );
+    for (let col = -1; col <= cols; col++) {
+      const ring = row < 0 || row >= rows || col < 0 || col >= cols;
+      cells.push({ coord: { q: col - (row - (row & 1)) / 2, r: row }, kind: ring ? '~' : (line[col] ?? '~') });
+    }
+  }
+  return cells;
 }
 
 const expand = (pool: Pool): Terrain[] => Object.entries(pool).flatMap(([t, n]) => Array<Terrain>(n!).fill(t as Terrain));
