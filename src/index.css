@@ -277,8 +277,9 @@ button:disabled {
   100% { opacity: 1; transform: none; }
 }
 
-/* Ambient board life. Waves and clouds move as whole layers so the compositor does the work;
-   the small per-item motions (trees, grass, sheep, fish, smoke) only repaint their own spot. */
+/* Ambient board life. Waves and clouds move as whole layers so the compositor does the work.
+   Still terrain is a baked image and only a subset of trees, plants and sheep move, so the
+   small per-item motions repaint little. */
 .el-waves-a,
 .el-waves-b,
 .el-clouds-a,
@@ -376,6 +377,10 @@ button:disabled {
 @keyframes el-bob {
   from { transform: rotate(-3.5deg); }
   to { transform: rotate(3.5deg) translateY(-3%); }
+}
+/* Hold the small motions while big effects play (flying cards, dice, trades). */
+.el-calm :is(.el-sway, .el-sway-fast, .el-walk, .el-graze, .el-swim, .el-smoke, .el-bob) {
+  animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -188,6 +188,9 @@ src/games/<game-id>/  One folder per game (plugin)
   light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog, while scouting or picked from wildlands. Cards the bandit or pirate keeps head for their owners, then turn back into the thief with a mocking laugh (which also plays when a player is robbed). New victory points fly in afterwards as golden trophies, and a bought development card flips out of the deck to its buyer. Trades show both names with the cards flying between them, moving the bandit or pirate plays a warning sound, and the longest route, largest army and new islands are announced with a medal and a fanfare. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It eases in on the spots you can pick but can still be panned and zoomed out, and nothing is placed until you tap the confirm button.
+- **Performance:** the still terrain, waves and fog clouds are drawn once into images (re-made only when tiles change), so the
+  browser moves textures instead of repainting thousands of shapes. Only some trees, plants and sheep move, and these small motions pause on the TV
+  while cards fly or an overlay (dice, trade, medal) shows.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
   phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or

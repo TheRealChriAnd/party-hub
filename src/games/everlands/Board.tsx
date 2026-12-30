@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, type ReactNode } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { CORNER_OFFSETS, SQRT3_2, type Geometry } from './hex';
 import { RESOURCE_COLORS, ResourceGlyph } from './icons';
 import { geometryFor, isVillageCorner, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
@@ -51,6 +51,8 @@ export interface BoardProps {
   fx?: { seq: number; kind: 'vertex' | 'edge'; id: number; color: string } | null;
   /** Fog clearing off freshly revealed tiles. */
   lifting?: { seq: number; hexes: number[] } | null;
+  /** Pauses the small ambient motions, e.g. while cards fly, so the effects get the frame budget. */
+  calm?: boolean;
   className?: string;
 }
 
@@ -358,12 +360,14 @@ function wildDecor(kind: (typeof WILD_PATCHES)[number]['kind'], x: number, y: nu
   }
 }
 
+interface Decor { x: number; y: number; node: ReactNode; /** Moves (sways/walks); everything else is baked into the terrain image. */ anim?: boolean }
+
 /** Seeded scatter of decorations around (not on) the number token. */
-function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number): { y: number; node: ReactNode }[] {
+function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number): Decor[] {
   const n = DECOR_COUNT[tile.terrain];
   if (!n) return [];
   const rand = rng(hex * 7919 + tile.q * 131 + tile.r * 17 + 1);
-  const out: { y: number; node: ReactNode }[] = [];
+  const out: Decor[] = [];
   const spots: [number, number][] = [];
   const water = tile.terrain === 'sea';
   // Clouds stay near the middle so they don't drift over pieces at the tile's corners.
@@ -383,6 +387,8 @@ function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number)
     const s = 0.85 + rand() * 0.35;
     const key = `${hex}-${i}`;
     let node: ReactNode = null;
+    // Only some trees and plants move: it looks just as alive and costs far less to draw.
+    const anim = tile.terrain === 'forest' ? i % 3 === 0 : tile.terrain === 'pasture' ? i < 3 || i === 4 : tile.terrain === 'fields' && i === 2;
     switch (tile.terrain) {
       case 'forest': node = rand() < 0.25 ? <Oak key={key} x={x} y={y} s={s} /> : <Pine key={key} x={x} y={y} s={s} dark={rand() < 0.4} />; break;
       case 'mountains': node = i === 3 ? <Ore key={key} x={x} y={y} s={s} /> : <Peak key={key} x={x} y={y} s={s * (i > 3 ? 0.75 : 0.95)} tall={i === 0} />; break;
@@ -393,7 +399,7 @@ function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number)
       case 'sea': node = <Wave key={key} x={x} y={y} s={s} />; break;
       case 'fog': node = <Cloud key={key} x={x} y={y - 0.6} s={s} />; break;
     }
-    out.push({ y, node });
+    out.push({ x, y, node, anim });
   });
   return out;
 }
@@ -836,7 +842,7 @@ const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toF
 
 function BoardImpl({
   state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false,
-  highlight, selected, onPick, rolled, fx, lifting, className = '',
+  highlight, selected, onPick, rolled, fx, lifting, calm = false, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
@@ -846,29 +852,32 @@ function BoardImpl({
 
   // Static terrain layer only depends on the tiles.
   const terrain = useMemo(() => {
+    // Own ids for the baked images, so the hidden source svgs never shadow the live board's gradients.
+    const bid = `${uid}b`;
     const sea: ReactNode[] = [];
     const seaDecor: ReactNode[] = [];
     const fish: ReactNode[] = [];
     const seaTile = (q: number, r: number, key: string, seed: number) => {
       sea.push(
-        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-sea)`} stroke={PALETTE.sea.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
+        <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${bid}-sea)`} stroke={PALETTE.sea.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
       seaDecor.push(...decorations({ q, r, terrain: 'sea', number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
       const rand = rng(seed * 977 + 13);
-      if (rand() < 0.4) {
+      // Sparse on purpose: every fish is its own animation and the sea covers the whole screen.
+      if (rand() < 0.15) {
         const [ox, oy] = [(rand() - 0.5) * 6, (rand() - 0.5) * 6 * proj.k];
         fish.push(<Fish key={`fi${key}`} x={cx + ox} y={cy + oy} s={0.9 + rand() * 0.4} delay={rand() * 14} />);
       }
     };
     filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i));
     tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
-    // Invisible outlines so effects can find sea tiles too (fish flying from the water).
-    const seaMarks = tiles.flatMap((t, h) => (t.terrain === 'sea' ? [<polygon key={`sm${h}`} data-hex={h} points={pts(corners(h))} fill="none" pointerEvents="none" />] : []));
+    // The terrain itself is an image, so effects find tiles through these invisible outlines.
+    const marks = tiles.map((_, h) => <polygon key={`m${h}`} data-hex={h} points={pts(corners(h))} fill="none" pointerEvents="none" />);
 
     const land: ReactNode[] = [];
-    const decor: { y: number; node: ReactNode }[] = [];
-    const clouds: { y: number; node: ReactNode }[] = [];
+    const decor: Decor[] = [];
+    const clouds: Decor[] = [];
     const order = tiles.map((_, h) => h).filter((h) => tiles[h].terrain !== 'sea').sort((a, b) => tiles[a].r - tiles[b].r || tiles[a].q - tiles[b].q);
     for (const h of order) {
       const t = tiles[h];
@@ -881,12 +890,12 @@ function BoardImpl({
         land.push(<polygon key={`s${h}-${t.terrain}`} points={pts(side)} fill={pal.side} />);
       }
       land.push(
-        <polygon key={`t${h}-${t.terrain}`} data-hex={h} points={pts(top)} fill={`url(#${uid}-${t.terrain})`} stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />,
+        <polygon key={`t${h}-${t.terrain}`} points={pts(top)} fill={`url(#${bid}-${t.terrain})`} stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = centers[h];
       if (t.terrain === 'fields') {
         land.push(
-          <g key={`f${h}`} clipPath={`url(#${uid}-clip${h})`} stroke="#c49a30" strokeWidth="0.55" opacity="0.8">
+          <g key={`f${h}`} clipPath={`url(#${bid}-clip${h})`} stroke="#c49a30" strokeWidth="0.55" opacity="0.8">
             {Array.from({ length: 9 }, (_, i) => (
               <line key={i} x1={cx - 12 + i * 3} y1={cy - 9} x2={cx - 6 + i * 3} y2={cy + 9} />
             ))}
@@ -900,7 +909,7 @@ function BoardImpl({
           const patch = WILD_PATCHES[(i + turn) % 6];
           land.push(<polygon key={`w${h}-${i}`} points={pts([[cx, cy], a, b])} fill={patch.fill} stroke="rgb(255 255 255 / 0.22)" strokeWidth="0.25" strokeLinejoin="round" />);
           const [wx, wy] = [(cx + a[0] + b[0]) / 3, (cy + a[1] + b[1]) / 3];
-          decor.push({ y: wy, node: wildDecor(patch.kind, wx, wy, `wd${h}-${i}`) });
+          decor.push({ x: wx, y: wy, node: wildDecor(patch.kind, wx, wy, `wd${h}-${i}`) });
         });
         land.push(<polygon key={`wo${h}`} points={pts(top)} fill="none" stroke="rgb(0 0 0 / 0.2)" strokeWidth="0.25" strokeLinejoin="round" />);
       }
@@ -908,12 +917,28 @@ function BoardImpl({
     }
     decor.sort((a, b) => a.y - b.y);
     clouds.sort((a, b) => a.y - b.y);
-    const clips = tiles.map((t, h) =>
-      t.terrain === 'fields' ? (
-        <clipPath key={h} id={`${uid}-clip${h}`}><polygon points={pts(corners(h))} /></clipPath>
-      ) : null,
+    // Moving decor is drawn above the baked image, together with any still item standing in front of it so the overlap stays right.
+    const moving = decor.filter((d) => d.anim);
+    const alive = decor.filter((d) => d.anim || moving.some((m) => d.y > m.y && d.y - m.y < 6 && Math.abs(d.x - m.x) < 3.6));
+    const defs = (
+      <defs>
+        {(Object.keys(PALETTE) as Terrain[]).map((t) => (
+          <linearGradient key={t} id={`${bid}-${t}`} x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0" stopColor={PALETTE[t].light} />
+            <stop offset="1" stopColor={PALETTE[t].top} />
+          </linearGradient>
+        ))}
+        {tiles.map((t, h) => (t.terrain === 'fields' ? <clipPath key={h} id={`${bid}-clip${h}`}><polygon points={pts(corners(h))} /></clipPath> : null))}
+      </defs>
     );
-    return { sea, seaDecor, fish, seaMarks, land, decor: decor.map((d) => d.node), clouds: clouds.map((d) => d.node), clips };
+    return {
+      seaImage: <>{defs}{sea}</>,
+      landImage: <>{defs}{land}{decor.filter((d) => !d.anim).map((d) => d.node)}</>,
+      waves: [<>{seaDecor.filter((_, i) => i % 2 === 0)}</>, <>{seaDecor.filter((_, i) => i % 2 === 1)}</>],
+      fish, marks,
+      alive: alive.map((d) => d.node),
+      clouds: clouds.length ? [<>{clouds.filter((_, i) => i % 2 === 0).map((d) => d.node)}</>, <>{clouds.filter((_, i) => i % 2 === 1).map((d) => d.node)}</>] : [],
+    };
   }, [tiles, iso, uid, centers, corners, poly, filler, proj]);
 
   const color = (seat: number) => state.seats[seat]?.color ?? '#888';
@@ -975,42 +1000,42 @@ function BoardImpl({
   const pick = (kind: PickKind, id: number) => onPick?.(kind, id);
   const isSel = (kind: PickKind, id: number) => selected?.kind === kind && selected.id === id;
 
+
   return (
-    <div className={className}>
+    <div className={calm ? `${className} el-calm` : className}>
       <div className="relative size-full">
-    {/* The sea, both wave sets and the fog clouds are separate layers so their ambient motion is a cheap whole-layer transform. */}
-    <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      {terrain.sea}
-    </svg>
-    <svg viewBox={viewBox} className="el-waves-a absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      {terrain.seaDecor.filter((_, i) => i % 2 === 0)}
-    </svg>
-    <svg viewBox={viewBox} className="el-waves-b absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      {terrain.seaDecor.filter((_, i) => i % 2 === 1)}
-    </svg>
+    {/* Still terrain is baked into images; the sea, both wave sets, the moving decor and the fog clouds are separate layers on top. */}
+    <Baked viewBox={viewBox} content={terrain.seaImage} />
+    {/* Waves and clouds are images inside plain divs: the compositor moves them without repainting anything. */}
+    {terrain.waves.map((content, n) => (
+      <div key={n} className={`el-waves-${n ? 'b' : 'a'} pointer-events-none absolute inset-0`}>
+        <Baked viewBox={viewBox} content={content} />
+      </div>
+    ))}
     {terrain.fish.length > 0 && (
       <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
         {terrain.fish}
       </svg>
     )}
+    <Baked viewBox={viewBox} content={terrain.landImage} />
+    {terrain.alive.length > 0 && (
+      <svg viewBox={viewBox} className="pointer-events-none absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
+        {terrain.alive}
+      </svg>
+    )}
     <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" role="img">
       <defs>
-        {(Object.keys(PALETTE) as Terrain[]).map((t) => (
-          <linearGradient key={t} id={`${uid}-${t}`} x1="0" y1="0" x2="0.4" y2="1">
-            <stop offset="0" stopColor={PALETTE[t].light} />
-            <stop offset="1" stopColor={PALETTE[t].top} />
-          </linearGradient>
-        ))}
+        <linearGradient id={`${uid}-fog`} x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor={PALETTE.fog.light} />
+          <stop offset="1" stopColor={PALETTE.fog.top} />
+        </linearGradient>
         <linearGradient id="el-sheen" x1="0" y1="0" x2="0.3" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity="0.3" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
-        {terrain.clips}
       </defs>
+      {terrain.marks}
       {harbors}
-      {terrain.seaMarks}
-      {terrain.land}
-      {terrain.decor}
       {producing.map((h) => (
         <polygon
           key={`p${rolled?.seq}-${h}`} points={pts(corners(h))}
@@ -1075,13 +1100,58 @@ function BoardImpl({
       })}
     </svg>
     {/* Two cloud sets drifting against each other make the fog visibly move. */}
-    {terrain.clouds.length > 0 && (['a', 'b'] as const).map((set, n) => (
-      <svg key={set} viewBox={viewBox} className={`el-clouds-${set} pointer-events-none absolute inset-0 size-full`} preserveAspectRatio="xMidYMid meet" aria-hidden>
-        {terrain.clouds.filter((_, i) => i % 2 === n)}
-      </svg>
+    {terrain.clouds.map((content, n) => (
+      <div key={n} className={`el-clouds-${n ? 'b' : 'a'} pointer-events-none absolute inset-0`}>
+        <Baked viewBox={viewBox} content={content} />
+      </div>
     ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Draws still SVG content once into an image: the browser then paints a single bitmap
+ * instead of hundreds of shapes whenever something nearby moves.
+ */
+function Baked({ viewBox, content }: { viewBox: string; content: ReactNode }) {
+  const source = useRef<SVGSVGElement>(null);
+  const img = useRef<HTMLImageElement>(null);
+  const shown = useRef('');
+  useLayoutEffect(() => {
+    const svg = source.current;
+    const el = img.current;
+    if (!svg || !el) return;
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    let live = true;
+    const next = new Image();
+    next.src = url;
+    // Swap only once decoded so the board never flashes empty.
+    void next.decode().catch(() => undefined).then(() => {
+      if (!live) return;
+      el.src = url;
+      if (shown.current) URL.revokeObjectURL(shown.current);
+      shown.current = url;
+    });
+    return () => {
+      live = false;
+      if (shown.current !== url) URL.revokeObjectURL(url);
+    };
+    // Re-serialise whenever the rendered source svg changes.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [viewBox, content]);
+  useEffect(() => () => {
+    if (shown.current) URL.revokeObjectURL(shown.current);
+  }, []);
+  return (
+    <>
+      <div hidden>
+        <svg ref={source} viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+          {content}
+        </svg>
+      </div>
+      <img ref={img} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full select-none" />
+    </>
   );
 }
 

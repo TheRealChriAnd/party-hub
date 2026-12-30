@@ -570,7 +570,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const trade = state.trade;
   return (
     <div className="relative h-full overflow-hidden">
-      <Board state={state} iso fill rolled={glow} fx={fx} lifting={lifting} className="absolute inset-0 size-full" />
+      <Board state={state} iso fill rolled={glow} fx={fx} lifting={lifting} calm={flights.length > 0 || !!overlay || !!tradeShow || !!achievement} className="absolute inset-0 size-full" />
 
       {!over && current && (
         <div className="absolute top-6 left-8 z-10 flex flex-col items-start gap-3">
