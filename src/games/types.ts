@@ -29,6 +29,8 @@ export interface GameHost {
 export interface TVGameProps<Pub = any> {
   state: Pub;
   lobby: LobbyState;
+  /** The TV's clock. On a second TV this is corrected for the difference to the main TV. */
+  tvNow(): number;
 }
 
 export interface PhoneGameProps<Pub = any, Priv = any> {

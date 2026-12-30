@@ -119,6 +119,15 @@ src/games/<game-id>/  One folder per game (plugin)
 - **Chromecast:** `/tv/?receiver=1` (or a Chromecast user agent) starts the CAF receiver
   without a media player. The casting phone asks for the room code over the
   `urn:x-cast:se.partyhub.room` channel.
+- **Second TV (remote play):** `/tv/?watch=CODE` turns any browser into an extra screen for an
+  existing room. You can also open it via *Use this screen as a second TV* on the join screen.
+  It sends `JOIN_DISPLAY` instead of `JOIN_ROOM`, so it doesn't take a seat and can't act. It
+  receives the same `STATE_SYNC` as the phones plus every sound the TV plays (`SOUND`), and
+  never gets private data. Friends somewhere else watch it (for example on a call or on their
+  own TV) and join with their phones as usual, using the room code or the QR code it shows.
+  Up to 8 extra screens are allowed, and the main TV's lobby shows how many are connected.
+  Everything is peer-to-peer over the free public STUN servers. On very strict networks (some
+  corporate or mobile networks) the link can fail, and only a paid TURN relay would fix that.
 
 ### Translations
 
@@ -134,6 +143,7 @@ src/games/<game-id>/  One folder per game (plugin)
      `handleAction`, `dispose`). Call `ctx.update()` after every change. **Treat every action as
      untrusted input**: check who sent it and validate every field.
    - `TVView.tsx` / `PhoneView.tsx`: default-exported components (`TVGameProps`, `PhoneGameProps`).
+     Use the `tvNow()` prop instead of `Date.now()` for countdowns, so second TVs and phones stay in sync.
      Use `useT(STRINGS)` for texts.
    - `strings.ts`: the game's texts, including `title` and `description`, for every language.
    - `index.ts`: a `GameModule` that uses `lazy()` for the views and

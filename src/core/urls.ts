@@ -11,3 +11,8 @@ export function phoneUrl(roomCode?: string): string {
 export function displayUrl(): string {
   return phoneUrl().replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
+
+/** Opens the TV page as a second TV that mirrors the room instead of hosting one. */
+export function secondTvUrl(roomCode: string): string {
+  return `${import.meta.env.BASE_URL}tv/?watch=${encodeURIComponent(roomCode)}`;
+}

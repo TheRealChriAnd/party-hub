@@ -67,8 +67,8 @@ function TeamColumns({ teams, player }: { teams: TeamState[]; player: (id: strin
   );
 }
 
-function Countdown({ endsAt, total }: { endsAt: number; total: number }) {
-  const now = useNow(100);
+function Countdown({ endsAt, total, tvNow }: { endsAt: number; total: number; tvNow(): number }) {
+  const now = useNow(100, tvNow);
   const remainingMs = Math.max(0, endsAt - now);
   const secs = secondsLeft(endsAt, now);
   const r = 46;
@@ -123,7 +123,7 @@ function Label({ children }: { children: ReactNode }) {
   return <div className="text-xl font-medium tracking-wide text-white/45 uppercase">{children}</div>;
 }
 
-export default function WordRushTV({ state, lobby }: TVGameProps<WrPublicState>) {
+export default function WordRushTV({ state, lobby, tvNow }: TVGameProps<WrPublicState>) {
   const t = useT(STRINGS);
   const player = usePlayers(lobby);
   const teamName = t.teams[state.currentTeam];
@@ -194,7 +194,7 @@ export default function WordRushTV({ state, lobby }: TVGameProps<WrPublicState>)
             </div>
           </div>
           <div className="relative">
-            <Countdown endsAt={state.turnEndsAt} total={state.settings.roundSeconds} />
+            <Countdown endsAt={state.turnEndsAt} total={state.settings.roundSeconds} tvNow={tvNow} />
             {state.lastEvent && (
               <div
                 key={state.lastEvent.seq}

@@ -623,6 +623,6 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   );
 }
 
-export default function EverlandsTV({ state, lobby }: TVGameProps<ElPublicState>) {
-  return state.phase === 'setup' ? <Setup state={state} lobby={lobby} /> : <Game state={state} lobby={lobby} />;
+export default function EverlandsTV(props: TVGameProps<ElPublicState>) {
+  return props.state.phase === 'setup' ? <Setup {...props} /> : <Game {...props} />;
 }

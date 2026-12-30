@@ -1,13 +1,16 @@
 import type { Lang } from './i18n';
+import type { SoundName } from './sound';
 
 /** Bump when phone ↔ TV messages change, so stale phones are told to reload. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** Prefix for the TV's PeerJS id; the 4-letter room code is appended. */
 export const PEER_PREFIX = 'partyhub-v1-';
 /** Custom Cast message channel between the casting phone and the TV. */
 export const CAST_NAMESPACE = 'urn:x-cast:se.partyhub.room';
 export const MAX_PLAYERS = 16;
 export const MAX_NAME_LENGTH = 14;
+/** Extra screens (e.g. at a friend's place) that mirror the TV without taking a player seat. */
+export const MAX_DISPLAYS = 8;
 
 export interface PlayerInfo {
   /** Public id assigned by the TV. Safe to share with everyone. */
@@ -25,6 +28,8 @@ export interface LobbyState {
   /** Game highlighted in the main menu by the VIP. */
   selectedGameId: string | null;
   activeGameId: string | null;
+  /** How many second TVs are watching. */
+  displays: number;
 }
 
 export interface GameAction {
@@ -45,6 +50,8 @@ export type PhoneToTv =
    * after a refresh. It is never shared with other players (unlike the public player id).
    */
   | { type: 'JOIN_ROOM'; secret: string; name: string; version: number }
+  /** A second TV: receives the public state and the TV's sounds, never private data. */
+  | { type: 'JOIN_DISPLAY'; version: number }
   /** Player leaves for good (frees their name and team spot). */
   | { type: 'LEAVE_ROOM' }
   | { type: 'SELECT_GAME'; gameId: string }
@@ -57,6 +64,9 @@ export type PhoneToTv =
 
 export type TvToPhone =
   | { type: 'JOIN_OK'; playerId: string }
+  | { type: 'DISPLAY_OK' }
+  /** Sound the TV played, so second TVs can play it too. */
+  | { type: 'SOUND'; name: SoundName }
   | { type: 'JOIN_REJECTED'; reason: RejectReason }
   /** Public state, sent to everyone. `tvNow` lets phones sync their clocks to the TV's. */
   | { type: 'STATE_SYNC'; lobby: LobbyState; game: unknown; tvNow: number }

@@ -4,6 +4,9 @@ import {
   type GameAction, type LobbyState, type Notice, type PhoneToTv, type RejectReason, type TvToPhone,
 } from '../core/protocol';
 import { randomId } from '../core/ids';
+import { playSound } from '../core/sound';
+import type { Lang } from '../core/i18n';
+import type { STRINGS } from '../core/strings';
 
 export type ClientStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
@@ -12,6 +15,13 @@ export type ClientError =
   /** `server`: never reached the connection server. `tv`: reached it, but no direct link to the TV. */
   | { code: 'connectFailed'; stage: 'server' | 'tv' }
   | { code: 'roomNotFound'; roomCode: string };
+
+export function errorText(t: (typeof STRINGS)[Lang], error: ClientError): string {
+  if (error.code === 'roomNotFound') return t.roomNotFound(error.roomCode);
+  if (error.code === 'connectFailed') return error.stage === 'server' ? t.connectFailedServer : t.connectFailedTv;
+  if (error.code === 'noWebrtc') return t.noWebrtc;
+  return t.reject[error.code];
+}
 
 export interface ClientState {
   status: ClientStatus;
@@ -32,23 +42,24 @@ interface StoredSession {
 }
 
 const SESSION_KEY = 'partyhub.session';
+const DISPLAY_SESSION_KEY = 'partyhub.display';
 export const LAST_ROOM_KEY = 'partyhub.lastRoom';
 const PING_MS = 3000;
 const SILENCE_TIMEOUT_MS = 10_000;
 const CONNECT_TIMEOUT_MS = 12_000;
 
-export function loadSession(): StoredSession | null {
+export function loadSession(key = SESSION_KEY): StoredSession | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null');
+    const s = JSON.parse(sessionStorage.getItem(key) ?? 'null');
     return s && typeof s.roomCode === 'string' && typeof s.name === 'string' && typeof s.secret === 'string' ? s : null;
   } catch {
     return null;
   }
 }
 
-function saveSession(s: StoredSession | null): void {
-  if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
-  else sessionStorage.removeItem(SESSION_KEY);
+function saveSession(key: string, s: StoredSession | null): void {
+  if (s) sessionStorage.setItem(key, JSON.stringify(s));
+  else sessionStorage.removeItem(key);
 }
 
 export class GameClient {
@@ -70,7 +81,11 @@ export class GameClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor() {
+  private readonly sessionKey: string;
+
+  /** `display`: join as a second TV (public state + sounds) instead of as a player. */
+  constructor(private readonly display = false) {
+    this.sessionKey = display ? DISPLAY_SESSION_KEY : SESSION_KEY;
     document.addEventListener('visibilitychange', () => {
       // Phones freeze background tabs; when we come back, reconnect at once if the link died.
       if (document.visibilityState !== 'visible' || !this.session) return;
@@ -92,11 +107,16 @@ export class GameClient {
     for (const l of this.listeners) l();
   }
 
+  /** Room this client was in before a refresh, if any. */
+  storedSession(): StoredSession | null {
+    return loadSession(this.sessionKey);
+  }
+
   join(roomCode: string, name: string): void {
-    const prev = loadSession();
+    const prev = loadSession(this.sessionKey);
     const secret = prev && prev.roomCode === roomCode ? prev.secret : randomId();
     this.session = { roomCode, name, secret };
-    saveSession(this.session);
+    saveSession(this.sessionKey, this.session);
     this.everJoined = false;
     this.reachedServer = false;
     this.retries = 0;
@@ -117,7 +137,7 @@ export class GameClient {
     this.send({ type: 'LEAVE_ROOM' });
     if (this.session) sessionStorage.setItem(LAST_ROOM_KEY, this.session.roomCode);
     this.session = null;
-    saveSession(null);
+    saveSession(this.sessionKey, null);
     // Give the LEAVE message a moment to go out before closing the connection.
     const { conn, peer } = this;
     this.conn = null;
@@ -171,7 +191,11 @@ export class GameClient {
       conn.on('open', () => {
         if (!alive() || !this.session) return;
         this.lastHeard = Date.now();
-        conn.send({ type: 'JOIN_ROOM', secret: this.session.secret, name: this.session.name, version: PROTOCOL_VERSION } satisfies PhoneToTv);
+        conn.send(
+          (this.display
+            ? { type: 'JOIN_DISPLAY', version: PROTOCOL_VERSION }
+            : { type: 'JOIN_ROOM', secret: this.session.secret, name: this.session.name, version: PROTOCOL_VERSION }) satisfies PhoneToTv,
+        );
         this.pingTimer = setInterval(() => {
           if (Date.now() - this.lastHeard > SILENCE_TIMEOUT_MS) this.lost(gen);
           else this.send({ type: 'PING' });
@@ -225,9 +249,17 @@ export class GameClient {
         this.retries = 0;
         this.set({ status: 'connected', playerId: msg.playerId, error: null });
         break;
+      case 'DISPLAY_OK':
+        this.everJoined = true;
+        this.retries = 0;
+        this.set({ status: 'connected', playerId: null, error: null });
+        break;
+      case 'SOUND':
+        if (this.display) playSound(msg.name);
+        break;
       case 'JOIN_REJECTED':
         this.session = null;
-        saveSession(null);
+        saveSession(this.sessionKey, null);
         this.fail({ code: msg.reason });
         break;
       case 'STATE_SYNC':

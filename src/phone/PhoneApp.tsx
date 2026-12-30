@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Cast, Check, Crown, Download, LoaderCircle, LogOut, Maximize, Menu, Minimize, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
+import { ArrowRight, Cast, Check, Crown, Download, LoaderCircle, LogOut, Maximize, Menu, Minimize, MonitorPlay, Play, Square, TriangleAlert, Tv, X } from 'lucide-react';
 import { detectLang, isLang, LANG_LABELS, LANGS, LangContext, useLang, useT, type Lang } from '../core/i18n';
 import { normalizeRoomCode, sanitizeName } from '../core/ids';
 import { MAX_NAME_LENGTH } from '../core/protocol';
+import { secondTvUrl } from '../core/urls';
 import { STRINGS } from '../core/strings';
 import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
 import { GAMES, getGame } from '../games/registry';
-import { GameClient, LAST_ROOM_KEY, loadSession, type ClientError } from './client';
+import { errorText, GameClient, LAST_ROOM_KEY, loadSession } from './client';
 import { getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
 import { requestLocalNetworkAccess } from './localNetwork';
@@ -21,12 +22,6 @@ function savedLang(): Lang {
   return isLang(saved) ? saved : detectLang();
 }
 
-function errorText(t: (typeof STRINGS)[Lang], error: ClientError): string {
-  if (error.code === 'roomNotFound') return t.roomNotFound(error.roomCode);
-  if (error.code === 'connectFailed') return error.stage === 'server' ? t.connectFailedServer : t.connectFailedTv;
-  if (error.code === 'noWebrtc') return t.noWebrtc;
-  return t.reject[error.code];
-}
 
 export function PhoneApp() {
   const state = useSyncExternalStore(client.subscribe, client.getState);
@@ -214,6 +209,9 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
             <Download className="size-4" /> {t.installApp}
           </button>
         )}
+        <a href={secondTvUrl(room)} className="inline-flex items-center gap-2 text-sm font-medium text-white/55 transition-colors hover:text-zinc-100">
+          <MonitorPlay className="size-4" /> {t.secondTvLink}
+        </a>
         <LangPicker value={lang} onPick={onPickLang} />
       </div>
     </div>

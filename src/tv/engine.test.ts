@@ -40,6 +40,31 @@ function connect(secret: string, name: string) {
 }
 
 describe('HostEngine', () => {
+  it('lets a second TV watch without taking a seat or acting', () => {
+    engine = new HostEngine('ABCD');
+    const anna = connect('p1', 'Anna');
+    const screen = new FakeConn();
+    engine.attach(screen as unknown as Conn);
+    screen.receive({ type: 'JOIN_DISPLAY', version: PROTOCOL_VERSION });
+
+    expect(screen.last('DISPLAY_OK')).toBeDefined();
+    expect(screen.last('STATE_SYNC')!.lobby.players.map((p) => p.name)).toEqual(['Anna']);
+    expect(engine.getSnapshot().lobby.displays).toBe(1);
+
+    // A display can't take player actions, and it hears the TV's sounds.
+    screen.receive({ type: 'SELECT_GAME', gameId: 'everlands' });
+    anna.receive({ type: 'SELECT_GAME', gameId: 'everlands' });
+    expect(screen.sent.some((m) => m.type === 'SOUND' && m.name === 'select')).toBe(true);
+    expect(screen.sent.some((m) => m.type === 'PRIVATE_PAYLOAD')).toBe(false);
+
+    screen.close();
+    expect(engine.getSnapshot().lobby.displays).toBe(0);
+
+    const old = new FakeConn();
+    engine.attach(old as unknown as Conn);
+    old.receive({ type: 'JOIN_DISPLAY', version: PROTOCOL_VERSION - 1 });
+    expect(old.last('JOIN_REJECTED')!.reason).toBe('outdated');
+  });
   it('lets a player reclaim their spot, keeping VIP through a quick refresh but passing it on after a long absence', () => {
     vi.useFakeTimers();
     engine = new HostEngine('ABCD');

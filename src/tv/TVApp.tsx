@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Crown, LoaderCircle, TriangleAlert, Users, Volume2 } from 'lucide-react';
+import { Crown, LoaderCircle, MonitorPlay, TriangleAlert, Users, Volume2 } from 'lucide-react';
 import { detectLang, isLang, LangContext, useT, type Lang } from '../core/i18n';
 import { displayUrl, phoneUrl } from '../core/urls';
 import { isAudioBlocked, unlockAudio } from '../core/sound';
 import { STRINGS } from '../core/strings';
 import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
-import { GAMES } from '../games/registry';
+import { GAMES, getGame } from '../games/registry';
+import { normalizeRoomCode } from '../core/ids';
+import { errorText, GameClient, type ClientError } from '../phone/client';
 import { announceRoomCode, isCastReceiver, startCastReceiver } from './castReceiver';
 import type { EngineSnapshot, HostEngine } from './engine';
 import { startHost } from './hostNet';
@@ -17,7 +19,13 @@ function initialLang(): Lang {
   return isLang(fromUrl) ? fromUrl : detectLang();
 }
 
+/** `/tv/?watch=CODE` mirrors an existing room (second TV) instead of hosting a new one. */
 export function TVApp() {
+  const [watch] = useState(() => new URLSearchParams(location.search).get('watch'));
+  return watch === null ? <HostTV /> : <SecondTV initialCode={watch} />;
+}
+
+function HostTV() {
   const [lang] = useState(initialLang);
   const [engine, setEngine] = useState<HostEngine | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,7 +52,7 @@ export function TVApp() {
       </LangContext.Provider>
     );
   }
-  return <Room engine={engine} receiver={receiver} />;
+  return <HostRoom engine={engine} receiver={receiver} />;
 }
 
 function Centered({ children }: { children: ReactNode }) {
@@ -87,9 +95,106 @@ function AudioUnlock() {
   );
 }
 
-function Room({ engine, receiver }: { engine: HostEngine; receiver: boolean }) {
-  const { lobby, game, gameModule } = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
+function HostRoom({ engine, receiver }: { engine: HostEngine; receiver: boolean }) {
+  const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
+  return <Room {...snapshot} tvNow={Date.now} receiver={receiver} />;
+}
 
+function SecondTV({ initialCode }: { initialCode: string }) {
+  const [client] = useState(() => new GameClient(true));
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [lang] = useState(initialLang);
+  const [code, setCode] = useState(() => normalizeRoomCode(initialCode) || (client.storedSession()?.roomCode ?? ''));
+
+  useEffect(() => {
+    // A link with the code (or a refresh) connects right away.
+    const start = normalizeRoomCode(initialCode) || client.storedSession()?.roomCode;
+    if (start?.length === 4) client.join(start, 'display');
+    return () => client.leave();
+  }, [client, initialCode]);
+
+  const { lobby } = state;
+  const live = lobby && (state.status === 'connected' || state.status === 'reconnecting');
+  if (live) {
+    const gameModule = getGame(lobby.activeGameId);
+    return (
+      <>
+        <Room lobby={lobby} game={state.game} gameModule={gameModule && state.game != null ? gameModule : null} tvNow={client.tvNow} receiver={false} />
+        {state.status === 'reconnecting' && (
+          <LangContext.Provider value={lobby.lang}>
+            <Reconnecting />
+          </LangContext.Provider>
+        )}
+      </>
+    );
+  }
+
+  const busy = state.status === 'connecting' || state.status === 'reconnecting';
+  return (
+    <LangContext.Provider value={lang}>
+      <SecondTVJoin
+        code={code}
+        onCode={setCode}
+        busy={busy}
+        error={state.status === 'error' ? state.error : null}
+        onSubmit={() => {
+          unlockAudio(); // the click allows sound on this screen
+          client.join(code, 'display');
+        }}
+      />
+    </LangContext.Provider>
+  );
+}
+
+function SecondTVJoin({ code, onCode, busy, error, onSubmit }: { code: string; onCode(c: string): void; busy: boolean; error: ClientError | null; onSubmit(): void }) {
+  const t = useT(STRINGS);
+  return (
+    <Centered>
+      <Logo className="text-5xl" />
+      <form
+        className="card flex w-full max-w-xl flex-col gap-6 rounded-[2rem] p-10"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (code.length === 4 && !busy) onSubmit();
+        }}
+      >
+        <div className="flex items-center justify-center gap-3 text-3xl font-semibold tracking-tight">
+          <MonitorPlay className="size-8 text-accent" /> {t.secondTv}
+        </div>
+        <p className="text-xl leading-snug text-white/55">{t.secondTvHelp}</p>
+        <input
+          value={code}
+          onChange={(e) => onCode(normalizeRoomCode(e.target.value))}
+          placeholder="ABCD"
+          aria-label={t.roomCodeLabel}
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          className="field py-4 pl-[0.5em] text-center text-5xl font-semibold tracking-[0.5em] uppercase"
+        />
+        <button type="submit" disabled={code.length !== 4 || busy} className="btn btn-primary py-4 text-2xl">
+          {busy ? <><LoaderCircle className="size-6 animate-spin" /> {t.connecting}</> : t.secondTvConnect}
+        </button>
+        {error && (
+          <div role="alert" className="flex gap-3 text-left text-lg text-rose-200">
+            <TriangleAlert className="mt-1 size-5 shrink-0 text-bad" /> {errorText(t, error)}
+          </div>
+        )}
+      </form>
+    </Centered>
+  );
+}
+
+function Reconnecting() {
+  const t = useT(STRINGS);
+  return (
+    <div className="animate-enter fixed top-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border border-accent/25 bg-zinc-900/90 px-5 py-2 text-lg">
+      <span className="animate-breathe size-2.5 rounded-full bg-accent" /> {t.reconnecting}
+    </div>
+  );
+}
+
+function Room({ lobby, game, gameModule, tvNow, receiver }: EngineSnapshot & { tvNow(): number; receiver: boolean }) {
   useEffect(() => {
     document.documentElement.lang = lobby.lang;
   }, [lobby.lang]);
@@ -97,14 +202,14 @@ function Room({ engine, receiver }: { engine: HostEngine; receiver: boolean }) {
   return (
     <LangContext.Provider value={lobby.lang}>
       <ErrorBoundary>
-        {gameModule ? <GameScreen lobby={lobby} game={game} gameModule={gameModule} /> : <Lobby lobby={lobby} />}
+        {gameModule ? <GameScreen lobby={lobby} game={game} gameModule={gameModule} tvNow={tvNow} /> : <Lobby lobby={lobby} />}
       </ErrorBoundary>
       {!receiver && <AudioUnlock />}
     </LangContext.Provider>
   );
 }
 
-function GameScreen({ lobby, game, gameModule }: EngineSnapshot & { gameModule: NonNullable<EngineSnapshot['gameModule']> }) {
+function GameScreen({ lobby, game, gameModule, tvNow }: EngineSnapshot & { gameModule: NonNullable<EngineSnapshot['gameModule']>; tvNow(): number }) {
   const t = useT(STRINGS);
   const View = gameModule.TVView;
   return (
@@ -118,7 +223,7 @@ function GameScreen({ lobby, game, gameModule }: EngineSnapshot & { gameModule: 
           </Centered>
         )}
       >
-        <View state={game} lobby={lobby} />
+        <View state={game} lobby={lobby} tvNow={tvNow} />
       </Suspense>
       {gameModule.showJoinInfo?.(game) && (
       <div className="animate-enter fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-black/40 px-5 py-2 text-lg text-white/55 backdrop-blur-xl">
@@ -201,6 +306,11 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
           {vip && (
             <div className="mt-5 flex items-center gap-3 text-xl text-white/55">
               <Crown className="size-6 text-accent" /> <span><b className="font-semibold text-zinc-100">{vip.name}</b> {t.vipChooses}</span>
+            </div>
+          )}
+          {lobby.displays > 0 && (
+            <div className="animate-enter mt-3 flex items-center gap-3 text-lg text-white/45">
+              <MonitorPlay className="size-5" /> {t.extraScreens(lobby.displays)}
             </div>
           )}
         </section>

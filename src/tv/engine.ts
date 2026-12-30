@@ -1,11 +1,11 @@
 import type { DataConnection } from 'peerjs';
 import { isLang, type Lang } from '../core/i18n';
 import {
-  MAX_PLAYERS, PROTOCOL_VERSION,
+  MAX_DISPLAYS, MAX_PLAYERS, PROTOCOL_VERSION,
   type LobbyState, type PhoneToTv, type PlayerInfo, type RejectReason, type TvToPhone,
 } from '../core/protocol';
 import { sanitizeName } from '../core/ids';
-import { playSound } from '../core/sound';
+import { playSound, type SoundName } from '../core/sound';
 import { GAMES, getGame } from '../games/registry';
 import type { GameHost, GameModule } from '../games/types';
 
@@ -40,6 +40,8 @@ const MAX_SECRET_LENGTH = 64;
 export class HostEngine {
   private players: PlayerRecord[] = [];
   private connToPlayer = new Map<Conn, string>();
+  /** Second TVs, with when we last heard from them. */
+  private displays = new Map<Conn, number>();
   private rate = new WeakMap<Conn, { windowStart: number; count: number }>();
   private selectedGameId: string | null = GAMES[0]?.id ?? null;
   private active: { module: GameModule; host: GameHost } | null = null;
@@ -105,6 +107,11 @@ export class HostEngine {
     if (!raw || typeof raw !== 'object' || typeof (raw as { type?: unknown }).type !== 'string') return;
     if (this.overRateLimit(conn)) return;
     const msg = raw as PhoneToTv;
+    if (this.displays.has(conn)) {
+      this.displays.set(conn, Date.now());
+      if (msg.type === 'PING') this.send(conn, { type: 'PONG', tvNow: Date.now() });
+      return;
+    }
     const rec = this.recordFor(conn);
     if (rec) rec.lastSeen = Date.now();
 
@@ -116,6 +123,10 @@ export class HostEngine {
       this.handleJoin(conn, msg);
       return;
     }
+    if (msg.type === 'JOIN_DISPLAY') {
+      if (!rec) this.handleDisplay(conn, msg);
+      return;
+    }
     if (!rec) return;
     const isVip = rec.info.isVip;
 
@@ -123,7 +134,7 @@ export class HostEngine {
       case 'SELECT_GAME':
         if (isVip && !this.active && getGame(msg.gameId) && this.selectedGameId !== msg.gameId) {
           this.selectedGameId = msg.gameId;
-          playSound('select');
+          this.sound('select');
           this.update();
         }
         break;
@@ -199,7 +210,7 @@ export class HostEngine {
         lastPrivateJson: undefined,
       };
       this.players.push(rec);
-      playSound('join');
+      this.sound('join');
     }
 
     if (rec.conn && rec.conn !== conn) {
@@ -219,7 +230,29 @@ export class HostEngine {
     this.playersChanged();
   }
 
+  private handleDisplay(conn: Conn, msg: Extract<PhoneToTv, { type: 'JOIN_DISPLAY' }>): void {
+    const reason: RejectReason | null = msg.version !== PROTOCOL_VERSION ? 'outdated' : this.displays.size >= MAX_DISPLAYS ? 'full' : null;
+    if (reason) {
+      this.send(conn, { type: 'JOIN_REJECTED', reason });
+      setTimeout(() => conn.close(), 500);
+      return;
+    }
+    this.displays.set(conn, Date.now());
+    this.send(conn, { type: 'DISPLAY_OK' });
+    this.update();
+  }
+
+  /** Plays on this TV and on every second TV. */
+  private sound = (name: SoundName): void => {
+    playSound(name);
+    for (const conn of this.displays.keys()) this.send(conn, { type: 'SOUND', name });
+  };
+
   private onClose(conn: Conn): void {
+    if (this.displays.delete(conn)) {
+      this.update();
+      return;
+    }
     const rec = this.recordFor(conn);
     this.connToPlayer.delete(conn);
     if (!rec || rec.conn !== conn) return;
@@ -231,6 +264,12 @@ export class HostEngine {
 
   private checkHeartbeats(): void {
     const now = Date.now();
+    for (const [conn, lastSeen] of this.displays) {
+      if (now - lastSeen > HEARTBEAT_TIMEOUT_MS) {
+        conn.close();
+        this.onClose(conn);
+      }
+    }
     for (const rec of this.players) {
       if (rec.conn && now - rec.lastSeen > HEARTBEAT_TIMEOUT_MS) {
         const conn = rec.conn;
@@ -289,12 +328,12 @@ export class HostEngine {
         host: createHost({
           players: () => this.players.map((p) => ({ ...p.info })),
           update: () => this.update(),
-          sound: playSound,
+          sound: this.sound,
           now: () => Date.now(),
         }),
       };
       this.selectedGameId = mod.id;
-      playSound('start');
+      this.sound('start');
     } catch (err) {
       console.error('Failed to start game', err);
       this.send(conn, { type: 'NOTICE', notice: { code: 'startFailed' } });
@@ -318,6 +357,7 @@ export class HostEngine {
         players: this.players.map((p) => ({ ...p.info })),
         selectedGameId: this.selectedGameId,
         activeGameId: this.active?.module.id ?? null,
+        displays: this.displays.size,
       },
       game: this.active ? structuredClone(this.active.host.getPublicState()) : null,
       gameModule: this.active?.module ?? null,
@@ -339,6 +379,7 @@ export class HostEngine {
       }
       this.send(rec.conn, { type: 'STATE_SYNC', lobby, game, tvNow: Date.now() });
     }
+    for (const conn of this.displays.keys()) this.send(conn, { type: 'STATE_SYNC', lobby, game, tvNow: Date.now() });
     for (const l of this.listeners) l();
   }
 }
