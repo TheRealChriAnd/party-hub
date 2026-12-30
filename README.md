@@ -170,8 +170,8 @@ src/games/<game-id>/  One folder per game (plugin)
   for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable land or sea (and fogged
   with Fog of war). Around it is a ring of sea tiles cut by the screen edge. They are never fogged and
   still give fish, but only their corners and sides that touch a whole tile can be built on.
-  Waves, sheep, ships and fog clouds have subtle ambient animations. Dice rolls appear as a big overlay, the producing tiles
-  light up, and resource cards fly from the tiles to the players who got them. New buildings land
+  The board is alive: waves roll, fish swim, fog clouds drift, sheep wander and graze, trees, grass and wheat sway, ships rock and chimneys smoke. Dice rolls appear as a big overlay, the producing tiles
+  light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog or while scouting. Trades show both names with the cards flying between them, and moving the bandit or pirate plays a warning sound. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
 - Hands are private: other phones and the TV only see how many cards each player has.

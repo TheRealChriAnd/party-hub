@@ -741,6 +741,7 @@ export class EverlandsHost implements GameHost {
     if (pirate) this.pirate = hex;
     else this.robber = hex;
     this.addLog({ k: 'robber', seat, pirate, hex });
+    this.ctx.sound('threat');
     const victims = victimsAt(this.view(), hex, seat).filter((v) => handTotal(this.seats[v].hand) > 0 && !this.seats[v].gone);
     if (victims.length === 1) this.steal(seat, victims[0]);
     if (victims.length > 1) {
@@ -884,7 +885,6 @@ export class EverlandsHost implements GameHost {
     }
     this.addLog({ k: 'trade', seat: t.seat, with: seat, give: t.give, get: t.get });
     this.trade = null;
-    this.ctx.sound('correct');
     return true;
   }
 

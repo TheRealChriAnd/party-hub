@@ -82,6 +82,8 @@ const pts = (list: [number, number][]) => list.map(([x, y]) => `${x.toFixed(2)},
 const place = (x: number, y: number, s: number, flip = false) =>
   `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(flip ? -s : s).toFixed(2)} ${s.toFixed(2)})`;
 const GROUND_SHADOW = 'rgb(0 0 0 / 0.22)';
+/** A stable, position-based animation phase so neighbouring decorations don't move in sync. */
+const phase = (x: number, y: number, period: number) => ({ animationDelay: `${(-(Math.abs(x * 7.3 + y * 3.1) % period)).toFixed(2)}s` });
 
 function Pine({ x, y, s, dark }: { x: number; y: number; s: number; dark: boolean }) {
   const greens = dark ? ['#1d4520', '#245427', '#2b612d'] : ['#285c28', '#316d30', '#3a7d37'];
@@ -90,6 +92,7 @@ function Pine({ x, y, s, dark }: { x: number; y: number; s: number; dark: boolea
   return (
     <g transform={place(x, y, s)}>
       <ellipse cx="0.35" cy="0" rx="1.6" ry="0.45" fill={GROUND_SHADOW} />
+      <g className="el-sway" style={phase(x, y, 6)}>
       <rect x="-0.2" y="-1" width="0.4" height="1.05" fill="#5b3b21" />
       {tiers.map(([by, hw, ht], i) => (
         <g key={i}>
@@ -98,6 +101,7 @@ function Pine({ x, y, s, dark }: { x: number; y: number; s: number; dark: boolea
           <path d={`M-0.05 ${by - ht + 0.35} L${-hw * 0.72} ${by - 0.12}`} stroke="rgb(200 235 160 / 0.32)" strokeWidth="0.17" strokeLinecap="round" />
         </g>
       ))}
+      </g>
     </g>
   );
 }
@@ -106,6 +110,7 @@ function Oak({ x, y, s }: { x: number; y: number; s: number }) {
   return (
     <g transform={place(x, y, s)}>
       <ellipse cx="0.35" cy="0" rx="1.55" ry="0.45" fill={GROUND_SHADOW} />
+      <g className="el-sway" style={phase(x, y, 6)}>
       <path d="M-0.2 0 L-0.12 -1.7 L0.12 -1.7 L0.2 0 Z" fill="#5b3b21" />
       <circle cx="-0.8" cy="-2.15" r="1.05" fill="#3b7531" />
       <circle cx="0.8" cy="-2.2" r="1.1" fill="#356b2c" />
@@ -113,6 +118,7 @@ function Oak({ x, y, s }: { x: number; y: number; s: number }) {
       <circle cx="0.75" cy="-2.05" r="0.75" fill="#2e6027" />
       <circle cx="-0.45" cy="-3.4" r="0.5" fill="#6aa64e" opacity="0.85" />
       <circle cx="-1.2" cy="-2.4" r="0.35" fill="#6aa64e" opacity="0.65" />
+      </g>
     </g>
   );
 }
@@ -193,9 +199,10 @@ function ClayPit({ x, y, s }: { x: number; y: number; s: number }) {
   );
 }
 
-function Sheep({ x, y, s, flip, delay }: { x: number; y: number; s: number; flip: boolean; delay: number }) {
+function Sheep({ x, y, s, flip, delay, walk = true }: { x: number; y: number; s: number; flip: boolean; delay: number; walk?: boolean }) {
   return (
     <g transform={place(x, y, s, flip)}>
+      <g className={walk ? 'el-walk' : undefined} style={walk ? { animationDelay: `${(-delay * 1.7).toFixed(2)}s` } : undefined}>
       <ellipse cx="0" cy="0" rx="1.35" ry="0.32" fill="rgb(0 0 0 / 0.2)" />
       <path d="M-0.6 -0.05 V-0.75 M-0.2 0 V-0.65 M0.3 0 V-0.65 M0.7 -0.05 V-0.75" stroke="#2f2f33" strokeWidth="0.2" strokeLinecap="round" />
       <ellipse cx="0" cy="-1.02" rx="1.18" ry="0.68" fill="#dcd5c6" />
@@ -208,6 +215,7 @@ function Sheep({ x, y, s, flip, delay }: { x: number; y: number; s: number; flip
         <ellipse cx="0.95" cy="-1.5" rx="0.24" ry="0.1" fill="#2f2f33" transform="rotate(-25 0.95 -1.5)" />
         <circle cx="1.3" cy="-1.32" r="0.07" fill="#fff" />
       </g>
+      </g>
     </g>
   );
 }
@@ -215,10 +223,13 @@ function Sheep({ x, y, s, flip, delay }: { x: number; y: number; s: number; flip
 function Tuft({ x, y, s }: { x: number; y: number; s: number }) {
   return (
     <g transform={place(x, y, s)} fill="none" strokeLinecap="round">
-      <path d="M-0.5 0 Q-0.6 -0.6 -0.85 -0.9 M0 0 Q0 -0.8 0.1 -1.15 M0.5 0 Q0.6 -0.6 0.85 -0.85" stroke="#5f8f3a" strokeWidth="0.2" />
-      <circle cx="-1" cy="-0.35" r="0.2" fill="#fff8e6" stroke="none" />
-      <circle cx="1.05" cy="-0.2" r="0.18" fill="#f5d04a" stroke="none" />
-      <circle cx="0.6" cy="-1.15" r="0.16" fill="#f0a5c0" stroke="none" />
+      <g className="el-sway-fast" style={phase(x, y, 3)}>
+        <path d="M-0.5 0 Q-0.6 -0.6 -0.85 -0.9 M0 0 Q0 -0.8 0.1 -1.15 M0.5 0 Q0.6 -0.6 0.85 -0.85" stroke="#5f8f3a" strokeWidth="0.2" />
+        <path d="M-1 0 Q-1 -0.2 -1 -0.35 M1.05 0 Q1.05 -0.1 1.05 -0.2" stroke="#5f8f3a" strokeWidth="0.12" />
+        <circle cx="-1" cy="-0.35" r="0.2" fill="#fff8e6" stroke="none" />
+        <circle cx="1.05" cy="-0.2" r="0.18" fill="#f5d04a" stroke="none" />
+        <circle cx="0.6" cy="-1.15" r="0.16" fill="#f0a5c0" stroke="none" />
+      </g>
     </g>
   );
 }
@@ -238,7 +249,9 @@ function Sheaf({ x, y, s }: { x: number; y: number; s: number }) {
       <ellipse cx="0.2" cy="0" rx="1.1" ry="0.3" fill={GROUND_SHADOW} />
       <path d="M-0.9 0 L-0.3 -1.4 L0.3 -1.4 L0.9 0 Z" fill="#c99a2e" />
       <path d="M-0.5 0 L-0.15 -1.3 M0 0 V-1.35 M0.5 0 L0.15 -1.3" stroke="#a37719" strokeWidth="0.12" />
-      <path d="M-0.35 -1.35 Q-0.95 -2.3 -0.6 -2.65 M0 -1.4 Q0 -2.5 0.05 -2.85 M0.35 -1.35 Q0.95 -2.3 0.6 -2.65" stroke="#ecca6c" strokeWidth="0.36" fill="none" />
+      <g className="el-sway-fast" style={phase(x, y, 3)}>
+        <path d="M-0.35 -1.35 Q-0.95 -2.3 -0.6 -2.65 M0 -1.4 Q0 -2.5 0.05 -2.85 M0.35 -1.35 Q0.95 -2.3 0.6 -2.65" stroke="#ecca6c" strokeWidth="0.36" fill="none" />
+      </g>
       <path d="M-0.45 -1.02 H0.45" stroke="#7d5c16" strokeWidth="0.22" />
     </g>
   );
@@ -292,8 +305,21 @@ function Rock({ x, y, s }: { x: number; y: number; s: number }) {
 function Wave({ x, y, s }: { x: number; y: number; s: number }) {
   return (
     <g transform={place(x, y, s)} fill="none" strokeLinecap="round">
-      <path d="M-1.8 0 Q-0.9 -0.8 0 0 Q0.9 -0.8 1.8 0" stroke="rgb(255 255 255 / 0.3)" strokeWidth="0.3" />
-      <path d="M-0.55 -0.6 Q0 -0.9 0.55 -0.6" stroke="rgb(255 255 255 / 0.16)" strokeWidth="0.2" />
+      <path d="M-1.8 0 Q-0.9 -0.8 0 0 Q0.9 -0.8 1.8 0" stroke="rgb(255 255 255 / 0.5)" strokeWidth="0.34" />
+      <path d="M-0.55 -0.6 Q0 -0.9 0.55 -0.6" stroke="rgb(255 255 255 / 0.28)" strokeWidth="0.22" />
+    </g>
+  );
+}
+
+/** A fish shadow gliding under the surface, turning at each end of its lap. */
+function Fish({ x, y, s, delay }: { x: number; y: number; s: number; delay: number }) {
+  return (
+    <g transform={place(x, y, s)}>
+      <g className="el-swim" style={{ animationDelay: `${(-delay).toFixed(2)}s` }}>
+        <path d="M-1.25 0 Q-0.1 -0.62 1.15 -0.05 Q-0.1 0.55 -1.25 0 Z M-1.1 0 L-1.9 -0.55 L-1.7 0 L-1.9 0.55 Z" fill="rgb(6 36 62 / 0.5)" />
+        <path d="M-0.3 -0.42 L0.15 -0.75 L0.35 -0.35 Z" fill="rgb(6 36 62 / 0.4)" />
+        <circle cx="0.72" cy="-0.1" r="0.09" fill="rgb(255 255 255 / 0.5)" />
+      </g>
     </g>
   );
 }
@@ -311,7 +337,7 @@ function Cloud({ x, y, s }: { x: number; y: number; s: number }) {
   );
 }
 
-const DECOR_COUNT: Partial<Record<Terrain, number>> = { forest: 10, mountains: 4, hills: 5, pasture: 6, fields: 4, desert: 5, sea: 3, fog: 3 };
+const DECOR_COUNT: Partial<Record<Terrain, number>> = { forest: 10, mountains: 6, hills: 7, pasture: 6, fields: 4, desert: 5, sea: 4, fog: 3 };
 
 /** The wildlands tile is a patchwork of every card's terrain, one wedge each. */
 const WILD_PATCHES = [
@@ -327,7 +353,7 @@ function wildDecor(kind: (typeof WILD_PATCHES)[number]['kind'], x: number, y: nu
   switch (kind) {
     case 'forest': return <g key={key}><Pine x={x - 0.9} y={y} s={0.55} dark={false} /><Pine x={x + 0.8} y={y + 0.5} s={0.5} dark /></g>;
     case 'hills': return <ClayMound key={key} x={x} y={y + 0.4} s={0.55} />;
-    case 'pasture': return <Sheep key={key} x={x} y={y + 0.4} s={0.62} flip={false} delay={x} />;
+    case 'pasture': return <Sheep key={key} x={x} y={y + 0.4} s={0.62} flip={false} delay={x} walk={false} />;
     case 'fields': return <Sheaf key={key} x={x} y={y + 0.5} s={0.62} />;
     case 'mountains': return <Peak key={key} x={x} y={y + 0.6} s={0.55} tall={false} />;
     case 'sea': return <Wave key={key} x={x} y={y} s={0.6} />;
@@ -361,8 +387,8 @@ function decorations(tile: Tile, hex: number, cx: number, cy: number, k: number)
     let node: ReactNode = null;
     switch (tile.terrain) {
       case 'forest': node = rand() < 0.25 ? <Oak key={key} x={x} y={y} s={s} /> : <Pine key={key} x={x} y={y} s={s} dark={rand() < 0.4} />; break;
-      case 'mountains': node = i === 3 ? <Ore key={key} x={x} y={y} s={s} /> : <Peak key={key} x={x} y={y} s={s * 0.95} tall={i === 0} />; break;
-      case 'hills': node = i === 0 ? <Bricks key={key} x={x} y={y} s={s} /> : i === 1 ? <ClayPit key={key} x={x} y={y} s={s * 0.9} /> : <ClayMound key={key} x={x} y={y} s={s} />; break;
+      case 'mountains': node = i === 3 ? <Ore key={key} x={x} y={y} s={s} /> : <Peak key={key} x={x} y={y} s={s * (i > 3 ? 0.75 : 0.95)} tall={i === 0} />; break;
+      case 'hills': node = i === 0 ? <Bricks key={key} x={x} y={y} s={s} /> : i === 1 ? <ClayPit key={key} x={x} y={y} s={s * 0.9} /> : <ClayMound key={key} x={x} y={y} s={s * (i > 4 ? 0.78 : 1)} />; break;
       case 'pasture': node = i < 3 ? <Sheep key={key} x={x} y={y} s={s} flip={rand() < 0.5} delay={rand() * 9} /> : i === 3 ? <Fence key={key} x={x} y={y} s={s} /> : <Tuft key={key} x={x} y={y} s={s} />; break;
       case 'fields': node = i === 0 ? <HayBale key={key} x={x} y={y} s={s} /> : <Sheaf key={key} x={x} y={y} s={s} />; break;
       case 'desert': node = i === 0 ? <Cactus key={key} x={x} y={y} s={s} /> : i === 1 ? <Rock key={key} x={x} y={y} s={s} /> : <Dune key={key} x={x} y={y} s={s} />; break;
@@ -382,7 +408,7 @@ function NumberToken({ x, y, n }: { x: number; y: number; n: number }) {
       <circle cy="0.45" r="2.9" fill="#b59a6a" />
       <circle r="2.9" fill="#f6eedb" />
       <circle r="2.35" fill="none" stroke="#e3d5b5" strokeWidth="0.2" />
-      <text y="1.05" textAnchor="middle" fontSize="3" fontWeight="800" fill={hot ? '#c0392b' : '#2b2b2b'} style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <text y="1.32" textAnchor="middle" fontSize="3.75" fontWeight="800" letterSpacing="-0.12" fill={hot ? '#c0392b' : '#2b2b2b'} style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
         {n}
       </text>
     </g>
@@ -493,6 +519,11 @@ function Gabled({ x, w, d, h, roof, color, door = false, windows = 0, sideWindow
           <rect x="-0.32" y="-1.08" width="0.64" height="1.33" fill="#a06e54" stroke={EDGE} strokeWidth="0.1" />
           <path d="M-0.32 -1.08 L-0.06 -1.25 H0.58 L0.32 -1.08 Z" fill="#3a2a22" stroke={EDGE} strokeWidth="0.1" />
           <path d="M-0.32 -0.55 H0.32" stroke={MORTAR} strokeWidth="0.07" />
+          {[0, 1.4].map((lag) => (
+            <g key={lag} className="el-smoke" style={{ animationDelay: `${-(lag + Math.abs(x * 3.7) % 1.4).toFixed(2)}s` }}>
+              <circle cx="0" cy="-1.6" r="0.42" fill="rgb(236 236 240 / 0.85)" />
+            </g>
+          ))}
         </g>
       )}
       {/* front roof rim */}
@@ -552,7 +583,7 @@ function City({ color }: { color: string }) {
   return (
     <>
       <Tower x={-3.3} w={1.9} h={4.6} roof={2.2} color={color} flag="#e9bd45" />
-      <Gabled x={-1.4} w={3.6} d={2.6} h={2.3} roof={1.7} color={color} door sideWindow />
+      <Gabled x={-1.4} w={3.6} d={2.6} h={2.3} roof={1.7} color={color} door sideWindow chimney />
       <Win x={0.9} y={-1.75} w={0.6} h={0.7} />
       <Win x={-1.0} y={-1.75} w={0.6} h={0.7} />
     </>
@@ -840,15 +871,23 @@ function BoardImpl({
   const terrain = useMemo(() => {
     const sea: ReactNode[] = [];
     const seaDecor: ReactNode[] = [];
+    const fish: ReactNode[] = [];
     const seaTile = (q: number, r: number, key: string, seed: number) => {
       sea.push(
         <polygon key={key} points={pts(poly(q, r, proj.sea))} fill={`url(#${uid}-sea)`} stroke={PALETTE.sea.light} strokeOpacity="0.35" strokeWidth="0.25" strokeLinejoin="round" />,
       );
       const [cx, cy] = proj.p(2 * q + r, 3 * r, proj.sea);
       seaDecor.push(...decorations({ q, r, terrain: 'sea', number: null, island: 0 } as Tile, seed, cx, cy, proj.k).map((d) => d.node));
+      const rand = rng(seed * 977 + 13);
+      if (rand() < 0.4) {
+        const [ox, oy] = [(rand() - 0.5) * 6, (rand() - 0.5) * 6 * proj.k];
+        fish.push(<Fish key={`fi${key}`} x={cx + ox} y={cy + oy} s={0.9 + rand() * 0.4} delay={rand() * 14} />);
+      }
     };
     filler.forEach((f, i) => seaTile(f.q, f.r, `f${i}`, 5000 + i));
     tiles.forEach((t, h) => t.terrain === 'sea' && seaTile(t.q, t.r, `t${h}`, h));
+    // Invisible outlines so effects can find sea tiles too (fish flying from the water).
+    const seaMarks = tiles.flatMap((t, h) => (t.terrain === 'sea' ? [<polygon key={`sm${h}`} data-hex={h} points={pts(corners(h))} fill="none" pointerEvents="none" />] : []));
 
     const land: ReactNode[] = [];
     const decor: { y: number; node: ReactNode }[] = [];
@@ -897,7 +936,7 @@ function BoardImpl({
         <clipPath key={h} id={`${uid}-clip${h}`}><polygon points={pts(corners(h))} /></clipPath>
       ) : null,
     );
-    return { sea, seaDecor, land, decor: decor.map((d) => d.node), clouds: clouds.map((d) => d.node), clips };
+    return { sea, seaDecor, fish, seaMarks, land, decor: decor.map((d) => d.node), clouds: clouds.map((d) => d.node), clips };
   }, [tiles, iso, uid, centers, corners, poly, filler, proj]);
 
   const color = (seat: number) => state.seats[seat]?.color ?? '#888';
@@ -966,6 +1005,11 @@ function BoardImpl({
     <svg viewBox={viewBox} className="el-waves-b absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
       {terrain.seaDecor.filter((_, i) => i % 2 === 1)}
     </svg>
+    {terrain.fish.length > 0 && (
+      <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
+        {terrain.fish}
+      </svg>
+    )}
     <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" role="img">
       <defs>
         {(Object.keys(PALETTE) as Terrain[]).map((t) => (
@@ -981,6 +1025,7 @@ function BoardImpl({
         {terrain.clips}
       </defs>
       {harbors}
+      {terrain.seaMarks}
       {terrain.land}
       {terrain.decor}
       {producing.map((h) => (
@@ -1045,11 +1090,12 @@ function BoardImpl({
         );
       })}
     </svg>
-    {terrain.clouds.length > 0 && (
-      <svg viewBox={viewBox} className="el-clouds pointer-events-none absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
-        {terrain.clouds}
+    {/* Two cloud sets drifting against each other make the fog visibly move. */}
+    {terrain.clouds.length > 0 && (['a', 'b'] as const).map((set, n) => (
+      <svg key={set} viewBox={viewBox} className={`el-clouds-${set} pointer-events-none absolute inset-0 size-full`} preserveAspectRatio="xMidYMid meet" aria-hidden>
+        {terrain.clouds.filter((_, i) => i % 2 === n)}
       </svg>
-    )}
+    ))}
       </div>
     </div>
   );

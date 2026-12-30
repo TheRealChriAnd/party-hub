@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat';
 
 let ctx: AudioContext | null = null;
 
@@ -94,6 +94,20 @@ export function playSound(name: SoundName): void {
       // Soft two-note chime: your turn.
       tone(c, 784, t, 0.18, { type: 'sine', volume: 0.18 });
       tone(c, 1175, t + 0.12, 0.35, { type: 'sine', volume: 0.16 });
+      break;
+    case 'trade':
+      // Two quick swooshes passing each other, then a soft confirm.
+      tone(c, 420, t, 0.22, { type: 'triangle', volume: 0.16, slideTo: 980 });
+      tone(c, 980, t + 0.05, 0.22, { type: 'triangle', volume: 0.12, slideTo: 420 });
+      tone(c, 1175, t + 0.3, 0.12, { type: 'sine', volume: 0.18 });
+      tone(c, 1568, t + 0.4, 0.3, { type: 'sine', volume: 0.16 });
+      break;
+    case 'threat':
+      // Ominous low minor fall with a growl underneath.
+      tone(c, 311, t, 0.28, { type: 'sawtooth', volume: 0.1 });
+      tone(c, 233, t + 0.22, 0.32, { type: 'sawtooth', volume: 0.1 });
+      tone(c, 185, t + 0.46, 0.7, { type: 'sawtooth', volume: 0.12, slideTo: 140 });
+      tone(c, 92, t, 1.1, { type: 'square', volume: 0.06, slideTo: 70 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

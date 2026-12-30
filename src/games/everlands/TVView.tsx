@@ -15,6 +15,9 @@ import { STRINGS } from './strings';
 const ROLL_MS = 2400;
 const FLIGHT_MS = 1300;
 
+const centre = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2] as const;
+const flyAt = (x: number, y: number, s: number) => `translate(calc(-50% + ${x.toFixed(0)}px), calc(-50% + ${y.toFixed(0)}px)) scale(${s})`;
+
 type Fx = NonNullable<BoardProps['fx']>;
 interface Flight { id: number; hex: number; seat: number; resource: Card; delay: number }
 interface Payout { seq: number; gains: Record<number, number>; landed: Record<number, number> }
@@ -59,13 +62,12 @@ function FlyingCard({ flight, onLand }: { flight: Flight; onLand(f: Flight): voi
     const dy = chip.top + chip.height / 2 - from.y;
     el.style.left = `${from.x}px`;
     el.style.top = `${from.y}px`;
-    const at = (x: number, y: number, s: number) => `translate(calc(-50% + ${x.toFixed(0)}px), calc(-50% + ${y.toFixed(0)}px)) scale(${s})`;
     const anim = el.animate(
       [
-        { transform: at(0, 0, 0.3), opacity: 0 },
-        { transform: at(0, -50, 1.3), opacity: 1, offset: 0.22 },
-        { transform: at(dx * 0.45, dy * 0.45 - 70, 1.05), opacity: 1, offset: 0.6 },
-        { transform: at(dx, dy, 0.45), opacity: 0.7 },
+        { transform: flyAt(0, 0, 0.3), opacity: 0 },
+        { transform: flyAt(0, -50, 1.3), opacity: 1, offset: 0.22 },
+        { transform: flyAt(dx * 0.45, dy * 0.45 - 70, 1.05), opacity: 1, offset: 0.6 },
+        { transform: flyAt(dx, dy, 0.45), opacity: 0.7 },
       ],
       { duration: FLIGHT_MS, delay: flight.delay, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' },
     );
@@ -100,6 +102,85 @@ function DiceOverlay({ values }: { values: [number, number] }) {
         <div className={`el-sum text-9xl font-semibold tabular-nums tracking-tight ${sum === 7 ? 'text-bad' : 'text-white'}`}>{sum}</div>
         {sum === 7 && <div className="el-sum text-4xl font-medium text-rose-200">{t.banditStrikes}</div>}
       </div>
+    </div>
+  );
+}
+
+const TRADE_MS = 3600;
+interface TradeShow { seq: number; seat: number; with: number | 'bank'; give: Partial<Hand>; get: Partial<Hand> }
+
+const tradeCard = (r: Card, i: number, dir: 'give' | 'get') => (
+  <div
+    key={`${dir}${i}`} data-fly={dir} data-i={i}
+    className="pointer-events-none fixed top-0 left-0 grid size-20 place-items-center rounded-3xl border-2 bg-[#fbf7ee] opacity-0 shadow-[0_1rem_2.5rem_rgb(0_0_0/0.5)]"
+    style={{ borderColor: RESOURCE_COLORS[r] }}
+  >
+    <ResourceIcon resource={r} className="size-14" />
+  </div>
+);
+
+const expand = (hand: Partial<Hand>) => CARDS.flatMap((r) => Array.from({ length: hand[r] ?? 0 }, () => r));
+
+function NamePill({ name, color, ref }: { name: string; color?: string; ref: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="flex items-center gap-4 rounded-full border bg-black/55 py-4 pr-9 pl-6 backdrop-blur-xl" style={{ borderColor: color ? `${color}90` : 'rgb(255 255 255 / 0.2)' }}>
+      <span className="size-6 rounded-full" style={{ backgroundColor: color ?? '#e9bd45', boxShadow: `0 0 1.25rem ${color ?? '#e9bd45'}` }} />
+      <span className="text-5xl font-semibold tracking-tight">{name}</span>
+    </div>
+  );
+}
+
+/** Both names side by side; the traded cards fly across between them. */
+function TradeOverlay({ trade, names, colors }: { trade: TradeShow; names: string[]; colors: string[] }) {
+  const t = useT(STRINGS);
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const give = expand(trade.give);
+  const get = expand(trade.get);
+  useEffect(() => {
+    let anims: Animation[] = [];
+    // Measure once the names have slid into place.
+    const timer = window.setTimeout(() => {
+      const a = left.current?.getBoundingClientRect();
+      const b = right.current?.getBoundingClientRect();
+      const cards = stage.current?.querySelectorAll<HTMLElement>('[data-fly]');
+      if (!a || !b || !cards) return;
+      playSound('trade');
+      anims = [...cards].map((el) => {
+        const forward = el.dataset.fly === 'give';
+        const [x0, y0] = centre(forward ? a : b);
+        const [x1, y1] = centre(forward ? b : a);
+        const arc = forward ? -110 : 110;
+        return el.animate(
+          [
+            { transform: flyAt(x0, y0, 0.3), opacity: 0 },
+            { transform: flyAt(x0 + (x1 - x0) * 0.12, y0 + arc * 0.6, 1.15), opacity: 1, offset: 0.2 },
+            { transform: flyAt((x0 + x1) / 2, (y0 + y1) / 2 + arc, 1.1), opacity: 1, offset: 0.55 },
+            { transform: flyAt(x1, y1, 0.4), opacity: 0 },
+          ],
+          { duration: 1300, delay: Number(el.dataset.i) * 140, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' },
+        );
+      });
+    }, 560);
+    return () => {
+      anims.forEach((x) => x.cancel());
+      clearTimeout(timer);
+    };
+  }, []);
+  const partner = trade.with === 'bank' ? t.bank : names[trade.with];
+
+  return (
+    <div ref={stage} className="el-overlay fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-md" style={{ animationDuration: `${TRADE_MS}ms` }}>
+      <div className="flex flex-col items-center gap-10">
+        <ArrowLeftRight className="el-sum size-16 text-white/60" />
+        <div className="flex items-center gap-[24vw]">
+          <div className="el-slide" style={{ ['--from' as string]: '-30vw' }}><NamePill ref={left} name={names[trade.seat] ?? ''} color={colors[trade.seat]} /></div>
+          <div className="el-slide" style={{ ['--from' as string]: '30vw', animationDelay: '60ms' }}><NamePill ref={right} name={partner ?? ''} color={trade.with === 'bank' ? undefined : colors[trade.with]} /></div>
+        </div>
+      </div>
+      {give.map((r, i) => tradeCard(r, i, 'give'))}
+      {get.map((r, i) => tradeCard(r, i + give.length, 'get'))}
     </div>
   );
 }
@@ -184,6 +265,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const [toast, setToast] = useState<{ seq: number; seat: number; text: string } | null>(null);
   const [payout, setPayout] = useState<Payout | null>(null);
   const [flights, setFlights] = useState<Flight[]>([]);
+  const [tradeShow, setTradeShow] = useState<TradeShow | null>(null);
   const lastSeq = useRef<number | null>(null);
   const lastCoin = useRef(0);
 
@@ -241,6 +323,10 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
         later(700, () => setFlights((f) => [...f, ...plan]));
         later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
         later(700 + plan.length * 120 + FLIGHT_MS + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'trade') {
+        const show: TradeShow = { seq: e.seq, seat: e.seat, with: e.with, give: e.give, get: e.get };
+        later(0, () => setTradeShow(show));
+        later(TRADE_MS, () => setTradeShow((x) => (x?.seq === show.seq ? null : x)));
       } else if (e.k === 'find') {
         const { seq, seat, hex, card } = e;
         const text = `${names[seat] ?? ''} ${t.found(t.resources[card].toLowerCase())}`;
@@ -312,6 +398,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       )}
 
       {overlay && <DiceOverlay key={overlay.seq} values={overlay.values} />}
+      {tradeShow && !overlay && <TradeOverlay key={tradeShow.seq} trade={tradeShow} names={names} colors={state.seats.map((x) => x.color)} />}
       {flights.map((f) => <FlyingCard key={f.id} flight={f} onLand={onLand} />)}
     </div>
   );
