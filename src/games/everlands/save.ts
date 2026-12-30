@@ -4,7 +4,7 @@ import { cleanHand, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, type DevCard, type E
 export const SAVE_KEY = 'everlands.save';
 
 const TERRAINS: readonly Terrain[] = ['forest', 'hills', 'pasture', 'fields', 'mountains', 'desert', 'gold', 'sea'];
-const DEV_CARDS: readonly DevCard[] = ['knight', 'roads', 'plenty', 'monopoly', 'vp'];
+const DEV_CARDS: readonly DevCard[] = ['knight', 'roads', 'plenty', 'monopoly', 'friend', 'vp'];
 const HARBOR_TYPES = ['any', 'timber', 'clay', 'wool', 'grain', 'ore'];
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);

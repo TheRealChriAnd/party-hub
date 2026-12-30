@@ -31,6 +31,8 @@ function setup(count = 3, seed = 1) {
   const ctx: GameHostContext = { players: () => players, update: () => {}, sound: () => {}, now: () => 0 };
   const rng = { next: seeded(seed) };
   const host = new EverlandsHost(ctx, () => rng.next());
+  // Tests start from the base rules and switch on the features they cover.
+  for (const id of Object.keys(host.settings.features)) host.settings.features[id] = false;
   const pub = () => host.getPublicState();
   const priv = (seat: number) => host.getPrivateState(host.seats[seat].playerId) as ElPrivateState;
   const act = (seat: number, a: ElAction) => host.handleAction(host.seats[seat].playerId, a);
@@ -428,6 +430,7 @@ describe('feature: fog', () => {
       const p = g.pub();
       if (p.phase === 'robber') g.act(p.current, { type: 'MOVE_ROBBER', hex: p.tiles.findIndex((_, h) => canMoveRobberTo(g.host.view(), h)) });
       else if (p.phase === 'steal') g.act(p.current, { type: 'STEAL', seat: p.victims[0] });
+      else if (p.phase === 'gold') for (const [seat, n] of Object.entries(p.pending)) g.act(Number(seat), { type: 'PICK_GOLD', hand: { grain: n } });
       else if (p.phase === 'discard') for (const [seat, n] of Object.entries(p.pending)) g.act(Number(seat), { type: 'DISCARD', hand: firstCards(g.priv(Number(seat)).hand, n) });
       else break;
     }
@@ -442,6 +445,57 @@ describe('feature: fog', () => {
     if (found?.k !== 'discover') return;
     expect(found.hexes.every((h) => g.pub().tiles[h].terrain !== 'fog')).toBe(true);
     expect(handTotal(g.priv(seat).hand)).toBe(handTotal(found.got));
+  });
+
+  it('a newly found resource tile pays a card only half of the time', () => {
+    vi.useFakeTimers();
+    const g = setup(3, 11);
+    g.host.handleAction('p0', { type: 'SET_FEATURE', id: 'fog', on: true });
+    begin(g);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    const hidden = g.host.map.tiles.map((_, h) => h).filter((h) => g.pub().tiles[h].terrain === 'fog' && TERRAIN_RESOURCE[g.host.map.tiles[h].terrain]);
+    const reveal = (h: number) => (g.host as unknown as { reveal: (s: number, hexes: number[], reward: boolean) => void }).reveal(0, [h], true);
+    g.host.seats[0].hand = hand({});
+    g.rng.next = () => 0.6;
+    reveal(hidden[0]);
+    expect(handTotal(g.host.seats[0].hand)).toBe(0);
+    g.rng.next = () => 0.4;
+    reveal(hidden[1]);
+    expect(handTotal(g.host.seats[0].hand)).toBe(1);
+  });
+});
+
+describe("feature: bandit's friend", () => {
+  it('the friend receives what the bandit blocks, until the bandit is moved', () => {
+    const g = setup(3, 2);
+    g.host.settings.features.banditFriend = true;
+    placeAll(g);
+    const geo = geometryFor(g.host.map.tiles);
+    // Park the bandit on a numbered resource tile next to someone's village.
+    const hex = g.host.map.tiles.findIndex((t, h) => t.number !== null && TERRAIN_RESOURCE[t.terrain] && geo.hexCorners[h].some((v) => g.host.buildings[v]));
+    const card = TERRAIN_RESOURCE[g.host.map.tiles[hex].terrain]!;
+    const blocked = geo.hexCorners[hex].filter((v) => g.host.buildings[v]).length;
+    g.host.robber = hex;
+    const friend = g.host.current;
+    g.host.phase = 'main';
+    g.host.seats[friend].dev = [{ card: 'friend', turn: g.host.turn - 1 }];
+    g.host.seats[friend].hand = hand({});
+    g.act(friend, { type: 'PLAY_DEV', card: 'friend' });
+    expect(g.pub().friend).toBe(friend);
+
+    const before = g.host.seats[friend].hand[card];
+    g.host.produce(g.host.map.tiles[hex].number!);
+    expect(g.host.seats[friend].hand[card]).toBe(before + blocked);
+    expect(g.pub().log.find((e) => e.k === 'blocked')).toMatchObject({ hex, friend });
+
+    const target = (sea: boolean) => g.host.map.tiles.findIndex((t, h) => h !== hex && (t.terrain === 'sea') === sea && canMoveRobberTo(g.host.view(), h));
+    g.host.phase = 'robber';
+    g.act(friend, { type: 'MOVE_ROBBER', hex: target(true) });
+    expect(g.pub().friend).toBe(friend); // moving the pirate doesn't count
+    g.host.phase = 'robber';
+    g.act(friend, { type: 'MOVE_ROBBER', hex: target(false) });
+    expect(g.pub().friend).toBeNull();
   });
 });
 

@@ -457,7 +457,7 @@ function CardsPanel({ state, priv, act, onlyKnight = false }: { state: ElPublicS
       </Section>
     );
   }
-  const list = [...counts.entries()].filter(([card]) => !onlyKnight || card === 'knight');
+  const list = [...counts.entries()].filter(([card]) => !onlyKnight || card === 'knight' || card === 'friend');
   if (!list.length) return onlyKnight ? null : <Section><div className="text-sm text-white/50">{t.noCards}</div></Section>;
   return (
     <div className="flex flex-col gap-2">

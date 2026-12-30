@@ -190,7 +190,8 @@ src/games/<game-id>/  One folder per game (plugin)
   It eases in on the spots you can pick but can still be panned and zoomed out, and nothing is placed until you tap the confirm button.
 - **Performance:** the still terrain, waves and fog clouds are drawn once into images (re-made only when tiles change), so the
   browser moves textures instead of repainting thousands of shapes. Only some trees, plants and sheep move, and these small motions pause on the TV
-  while cards fly or an overlay (dice, trade, medal) shows.
+  while cards fly or an overlay (dice, trade, medal) shows. Unchanged layers are never re-drawn, the board sits on a sea-coloured
+  backdrop (so a layer a weak GPU drops for a frame shows sea, not black), and on a Chromecast only one wave and one cloud layer move.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
   phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or
@@ -202,15 +203,15 @@ src/games/<game-id>/  One folder per game (plugin)
   support it. In setup, **Open save file** on any phone loads such a file so it can be resumed there,
   even if the browser data was cleared. The file is checked on the phone and again on the TV.
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
-  added in its own commit and can be switched on/off by the VIP before the game starts. That makes
+  added in its own commit and is on by default; the VIP can switch each one off before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
   - **Auto-placed start:** the starting villages are placed automatically in the usual snake
     order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
     randomness. The TV shows each village landing, then the first player rolls.
   - **Fog of war:** the whole map starts hidden. The game knows the map, so it drafts everyone's
     starting villages fairly (as with Auto-placed start), always next to land. Building villages, roads or ships (or
-    moving a ship) reveals the tiles around them, and each newly revealed resource tile gives
-    1 card. The island bonus is off.
+    moving a ship) reveals the tiles around them, and each newly revealed resource tile has a 50%
+    chance to give 1 card. The island bonus is off.
   - **Fishing:** on a roll of 2, 3, 11 or 12, every sea tile next to a village gives 1 fish (a city
     gives 2); the pirate blocks its tile. Fish can't be built with, but trades 2:1 with the bank for
     any resource and can be offered to other players. Fish counts toward the 7-card discard limit
@@ -222,9 +223,13 @@ src/games/<game-id>/  One folder per game (plugin)
     2 grain and 3 ore (the city piece returns to your supply). A metropolis collects 3 cards per
     roll (fish too) and is worth 3 VP. Max 3 per player.
   - **Scouting:** every road or ship you build (including free ones from Road Building) has a
-    50% chance to find 1 card from one of the two tiles beside it. Sea gives fish only with
-    *Fish*, wildlands give any card, and tiles under the bandit or pirate give nothing. Works with
-    or without fog.
+    25% chance to find 1 card from one of the two tiles beside it (50/50 which; if only one of them
+    can give anything, that one). Sea gives fish only with *Fish*, wildlands give any card, and
+    tiles under the bandit or pirate give nothing. Works with or without fog.
+  - **Bandit's friend:** a new development card (3 in the large deck, 2 in the small). Play it
+    (also before rolling) to befriend the bandit: until the bandit is next moved, every card it
+    keeps from a roll goes to you instead. The bandit wears your colour and a heart on the
+    board. Moving the pirate doesn't end the friendship.
 
 ## Security & privacy
 

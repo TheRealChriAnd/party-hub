@@ -442,12 +442,19 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       } else if (e.k === 'blocked') {
         // What the bandit/pirate kept: the cards set off for their owners, then get snatched back.
         const thief = state.tiles[e.hex]?.terrain === 'sea' ? '[data-pirate]' : '[data-robber]';
-        const plan = Object.entries(e.lost).flatMap(([seat, hand]) => cardsFrom([e.hex], Number(seat), hand, { thief }));
+        // With a befriended bandit the kept cards go to the friend instead.
+        const friend = e.friend;
+        const plan = friend != null
+          ? Object.values(e.lost).flatMap((hand) => cardsFrom([e.hex], friend, hand))
+          : Object.entries(e.lost).flatMap(([seat, hand]) => cardsFrom([e.hex], Number(seat), hand, { thief }));
         if (!plan.length) continue;
         const seq = e.seq;
         const start = Math.max(wait + 450, busy + 250);
         later(start, () => {
-          setPayout((p) => p ?? { seq, gains: {}, landed: {} });
+          setPayout((p) => {
+            const base = p ?? { seq, gains: {}, landed: {} };
+            return friend == null ? base : { ...base, gains: { ...base.gains, [friend]: (base.gains[friend] ?? 0) + plan.length } };
+          });
           setFlights((f) => [...f, ...stagger(plan)]);
         });
         busy = start + plan.length * 120 + THIEF_MS;

@@ -379,6 +379,10 @@ button:disabled {
   to { transform: rotate(3.5deg) translateY(-3%); }
 }
 /* Hold the small motions while big effects play (flying cards, dice, trades). */
+.el-lite :is(.el-waves-b, .el-clouds-b) {
+  animation: none;
+  will-change: auto;
+}
 .el-calm :is(.el-sway, .el-sway-fast, .el-walk, .el-graze, .el-swim, .el-smoke, .el-bob) {
   animation-play-state: paused;
 }

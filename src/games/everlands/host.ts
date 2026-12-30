@@ -16,7 +16,9 @@ import {
 const AUTO_FIRST_MS = 1500;
 const AUTO_STEP_MS = 650;
 /** Feature "scouting": chance that a new road/ship finds a card. */
-export const SCOUT_CHANCE = 0.5;
+export const SCOUT_CHANCE = 0.25;
+/** Feature "fog": chance that each newly found resource tile gives a card. */
+export const DISCOVER_CHANCE = 0.5;
 
 interface Seat {
   playerId: string;
@@ -33,10 +35,10 @@ interface Seat {
 
 const LOG_LIMIT = 40;
 
-function devDeck(large: boolean): DevCard[] {
+function devDeck(large: boolean, friends: boolean): DevCard[] {
   const counts: Record<DevCard, number> = large
-    ? { knight: 20, vp: 5, roads: 3, plenty: 3, monopoly: 3 }
-    : { knight: 14, vp: 5, roads: 2, plenty: 2, monopoly: 2 };
+    ? { knight: 20, vp: 5, roads: 3, plenty: 3, monopoly: 3, friend: friends ? 3 : 0 }
+    : { knight: 14, vp: 5, roads: 2, plenty: 2, monopoly: 2, friend: friends ? 2 : 0 };
   return Object.entries(counts).flatMap(([card, n]) => Array<DevCard>(n).fill(card as DevCard));
 }
 
@@ -65,6 +67,7 @@ export class EverlandsHost implements GameHost {
   trade: TradeOffer | null = null;
   longest: number | null = null;
   army: number | null = null;
+  friend: number | null = null;
   bank: Hand = emptyHand();
   deck: DevCard[] = [];
   winner: number | null = null;
@@ -172,6 +175,7 @@ export class EverlandsHost implements GameHost {
       trade: this.trade,
       longest: this.longest,
       army: this.army,
+      friend: this.friend,
       bank: { ...this.bank },
       devLeft: this.deck.length,
       log: this.log,
@@ -477,9 +481,10 @@ export class EverlandsHost implements GameHost {
     }));
     const bankSize = this.large ? 24 : 19;
     this.bank = { timber: bankSize, clay: bankSize, wool: bankSize, grain: bankSize, ore: bankSize, fish: this.settings.features.fish ? bankSize : 0 };
-    this.deck = shuffle(devDeck(this.large), this.random);
+    this.deck = shuffle(devDeck(this.large, !!this.settings.features.banditFriend), this.random);
     this.longest = null;
     this.army = null;
+    this.friend = null;
     this.winner = null;
     this.trade = null;
     this.dice = null;
@@ -726,7 +731,15 @@ export class EverlandsHost implements GameHost {
         if (!b || this.seats[b.seat].gone) continue;
         lost[b.seat] = { [card]: (lost[b.seat]?.[card] ?? 0) + buildingYield(b) };
       }
-      if (Object.keys(lost).length) this.addLog({ k: 'blocked', hex, lost });
+      if (!Object.keys(lost).length) continue;
+      const friend = hex === this.robber && this.friend !== null && !this.seats[this.friend].gone ? this.friend : undefined;
+      if (friend !== undefined) {
+        const n = Math.min(Object.values(lost).reduce((t, h) => t + (h[card] ?? 0), 0), this.bank[card]);
+        if (n <= 0) continue;
+        this.bank[card] -= n;
+        this.seats[friend].hand[card] += n;
+      }
+      this.addLog({ k: 'blocked', hex, lost, friend });
     }
   }
 
@@ -759,7 +772,10 @@ export class EverlandsHost implements GameHost {
   private moveRobber(seat: number, hex: number): boolean {
     const pirate = this.map.tiles[hex].terrain === 'sea';
     if (pirate) this.pirate = hex;
-    else this.robber = hex;
+    else {
+      this.robber = hex;
+      this.friend = null;
+    }
     this.addLog({ k: 'robber', seat, pirate, hex });
     this.ctx.sound('threat');
     const victims = victimsAt(this.view(), hex, seat).filter((v) => handTotal(this.seats[v].hand) > 0 && !this.seats[v].gone);
@@ -796,8 +812,8 @@ export class EverlandsHost implements GameHost {
 
   private playDev(seat: number, card: unknown, resources: unknown): boolean {
     const s = this.seats[seat];
-    if (this.devPlayed || !['knight', 'roads', 'plenty', 'monopoly'].includes(card as string)) return false;
-    if (!(this.phase === 'main' || (this.phase === 'roll' && card === 'knight'))) return false;
+    if (this.devPlayed || !['knight', 'roads', 'plenty', 'monopoly', 'friend'].includes(card as string)) return false;
+    if (!(this.phase === 'main' || (this.phase === 'roll' && (card === 'knight' || card === 'friend')))) return false;
     const idx = s.dev.findIndex((d) => d.card === card && d.turn < this.turn);
     if (idx < 0) return false;
     const picks = Array.isArray(resources) ? resources : [];
@@ -825,6 +841,8 @@ export class EverlandsHost implements GameHost {
       }
       this.afterRobber = this.phase as 'roll' | 'main';
       this.phase = 'robber';
+    } else if (card === 'friend') {
+      this.friend = seat;
     } else if (card === 'roads') {
       this.freeRoutes = 2;
       this.phase = 'roadBuilding';
@@ -871,7 +889,7 @@ export class EverlandsHost implements GameHost {
     for (const h of fresh) {
       this.revealed.add(h);
       const r = TERRAIN_RESOURCE[this.map.tiles[h].terrain];
-      if (reward && r && this.bank[r] > 0) {
+      if (reward && r && this.bank[r] > 0 && this.random() < DISCOVER_CHANCE) {
         this.bank[r]--;
         this.seats[seat].hand[r]++;
         got[r] = (got[r] ?? 0) + 1;
@@ -969,6 +987,7 @@ export class EverlandsHost implements GameHost {
       turn: this.turn,
       longest: this.longest,
       army: this.army,
+      friend: this.friend,
       bank: { ...this.bank },
       deck: [...this.deck],
       log: this.log,
@@ -993,6 +1012,7 @@ export class EverlandsHost implements GameHost {
     this.turn = s.turn;
     this.longest = s.longest;
     this.army = s.army;
+    this.friend = s.friend ?? null;
     this.bank = s.bank;
     this.deck = s.deck;
     this.log = s.log;

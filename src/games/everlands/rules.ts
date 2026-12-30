@@ -47,7 +47,8 @@ export interface Route {
   builtTurn: number;
 }
 
-export type DevCard = 'knight' | 'roads' | 'plenty' | 'monopoly' | 'vp';
+/** friend: feature "banditFriend" – the bandit hands you what it blocks until it is moved. */
+export type DevCard = 'knight' | 'roads' | 'plenty' | 'monopoly' | 'friend' | 'vp';
 export type Piece = 'road' | 'ship' | 'settlement' | 'city' | 'metropolis' | 'dev';
 
 export const COSTS: Record<Piece, Partial<Hand>> = {
@@ -123,7 +124,7 @@ export type LogEntry = { seq: number } & (
   | { k: 'robber'; seat: number; pirate: boolean; hex: number }
   | { k: 'steal'; seat: number; from: number }
   /** Production the bandit (land) or pirate (fish) kept from each seat on this roll. */
-  | { k: 'blocked'; hex: number; lost: Record<number, Partial<Hand>> }
+  | { k: 'blocked'; hex: number; lost: Record<number, Partial<Hand>>; /** The bandit's friend, who received these cards. */ friend?: number }
   | { k: 'discard'; seat: number; count: number }
   | { k: 'trade'; seat: number; with: number | 'bank'; give: Partial<Hand>; get: Partial<Hand> }
   | { k: 'dev'; seat: number; card: Exclude<DevCard, 'vp'> }
@@ -164,6 +165,8 @@ export interface ElPublicState {
   trade: TradeOffer | null;
   longest: number | null;
   army: number | null;
+  /** Seat that befriended the bandit (until it is moved). */
+  friend: number | null;
   bank: Hand;
   devLeft: number;
   log: LogEntry[];
@@ -198,6 +201,7 @@ export interface ElSave {
   turn: number;
   longest: number | null;
   army: number | null;
+  friend?: number | null;
   bank: Hand;
   deck: DevCard[];
   log: LogEntry[];

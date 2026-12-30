@@ -25,6 +25,8 @@ export interface BoardState {
   harbors: Harbor[];
   robber: number;
   pirate: number;
+  /** Seat that has befriended the bandit. */
+  friend?: number | null;
   buildings: Record<number, Building>;
   routes: Record<number, Route>;
   seats: { color: string }[];
@@ -700,16 +702,23 @@ function Boat({ x, y, color }: { x: number; y: number; color: string }) {
   );
 }
 
-function Bandit({ x, y }: { x: number; y: number }) {
+function Bandit({ x, y, friend }: { x: number; y: number; friend?: string }) {
   return (
     <g style={{ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`, transition: 'transform 0.7s cubic-bezier(0.16, 1, 0.3, 1)' }}>
       <ellipse cx="0" cy="0.4" rx="2.4" ry="0.85" fill="rgb(0 0 0 / 0.45)" />
+      {friend && <ellipse data-friend="" cx="0" cy="0.4" rx="3" ry="1.15" fill="none" stroke={friend} strokeWidth="0.45" />}
       <path d="M-2.1 0.5 C-2.1 -1.6 -1.6 -3.4 -1.05 -4.4 C-1.2 -6.4 1.2 -6.4 1.05 -4.4 C1.6 -3.4 2.1 -1.6 2.1 0.5 Q0 1.1 -2.1 0.5 Z" fill="#3a3346" stroke="#0e0c12" strokeWidth="0.3" strokeLinejoin="round" />
       <path d="M0.2 -5.9 C1.2 -5.5 1.1 -4.4 1.05 -4.4 C1.6 -3.4 2.1 -1.6 2.1 0.5 Q1 0.85 0.3 0.85 C0.9 -1.2 0.9 -3.6 0.2 -5.9 Z" fill="rgb(0 0 0 / 0.3)" />
       <path d="M-1.55 -0.2 C-1.5 -1.8 -1.2 -3.2 -0.8 -4" stroke="rgb(255 255 255 / 0.14)" strokeWidth="0.35" fill="none" strokeLinecap="round" />
       <ellipse cx="0" cy="-4.7" rx="0.78" ry="0.72" fill="#0c0a10" />
       <circle cx="-0.27" cy="-4.72" r="0.14" fill="#fcd34d" />
       <circle cx="0.27" cy="-4.72" r="0.14" fill="#fcd34d" />
+      {friend && (
+        <g transform="translate(1.7 -5.6)">
+          <circle r="0.95" fill={friend} stroke="#0e0c12" strokeWidth="0.2" />
+          <path d="M0 0.5 C-0.9 -0.1 -0.6 -0.75 0 -0.3 C0.6 -0.75 0.9 -0.1 0 0.5 Z" fill="#fff" />
+        </g>
+      )}
     </g>
   );
 }
@@ -1002,8 +1011,9 @@ function BoardImpl({
 
 
   return (
-    <div className={calm ? `${className} el-calm` : className}>
-      <div className="relative size-full">
+    <div className={`${className}${calm ? ' el-calm' : ''}${LITE ? ' el-lite' : ''}`}>
+      {/* Sea-coloured backdrop: if a weak GPU drops a layer for a frame it shows sea, not black. */}
+      <div className="relative size-full" style={{ background: PALETTE.sea.top }}>
     {/* Still terrain is baked into images; the sea, both wave sets, the moving decor and the fog clouds are separate layers on top. */}
     <Baked viewBox={viewBox} content={terrain.seaImage} />
     {/* Waves and clouds are images inside plain divs: the compositor moves them without repainting anything. */}
@@ -1047,7 +1057,7 @@ function BoardImpl({
       {roads}
       {boats.sort((a, b) => a.y - b.y).map((b) => b.node)}
       {houses}
-      {state.robber >= 0 && <g data-robber=""><Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} /></g>}
+      {state.robber >= 0 && <g data-robber=""><Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} friend={state.friend != null ? state.seats[state.friend]?.color : undefined} /></g>}
       {state.pirate >= 0 && <g data-pirate=""><Pirate x={px} y={py + 1.2} /></g>}
       {lifting?.hexes.map((h) => {
         const t = tiles[h];
@@ -1114,15 +1124,23 @@ function BoardImpl({
  * Draws still SVG content once into an image: the browser then paints a single bitmap
  * instead of hundreds of shapes whenever something nearby moves.
  */
+/** Chromecast: little GPU memory, so fewer full-screen animated layers. */
+const LITE = typeof navigator !== 'undefined' && /CrKey/i.test(navigator.userAgent);
+
 function Baked({ viewBox, content }: { viewBox: string; content: ReactNode }) {
   const source = useRef<SVGSVGElement>(null);
   const img = useRef<HTMLImageElement>(null);
   const shown = useRef('');
+  const markup = useRef('');
   useLayoutEffect(() => {
     const svg = source.current;
     const el = img.current;
     if (!svg || !el) return;
-    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    const text = new XMLSerializer().serializeToString(svg);
+    // Unchanged layers keep their bitmap: re-rasterising big layers is what makes weak GPUs (Chromecast) flash.
+    if (text === markup.current) return;
+    markup.current = text;
+    const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
     let live = true;
     const next = new Image();
     next.src = url;
@@ -1135,7 +1153,10 @@ function Baked({ viewBox, content }: { viewBox: string; content: ReactNode }) {
     });
     return () => {
       live = false;
-      if (shown.current !== url) URL.revokeObjectURL(url);
+      if (shown.current !== url) {
+        URL.revokeObjectURL(url);
+        markup.current = '';
+      }
     };
     // Re-serialise whenever the rendered source svg changes.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies

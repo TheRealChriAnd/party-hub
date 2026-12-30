@@ -16,7 +16,7 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   {
     id: 'autoPlace',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Auto-placed start',
@@ -30,21 +30,21 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'fog',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Fog of war',
-        description: "The whole map starts hidden. The game places everyone's start villages fairly (it knows the map), building reveals the tiles around it and each new resource tile gives 1 card. No island bonus.",
+        description: "The whole map starts hidden. The game places everyone's start villages fairly (it knows the map), building reveals the tiles around it and each new resource tile has a 50% chance to give 1 card. No island bonus.",
       },
       sv: {
         name: 'Dimma',
-        description: 'Hela kartan är dold från start. Spelet placerar allas startbyar rättvist (det känner till kartan), bygg för att avslöja rutorna runt omkring – varje ny resursruta ger 1 kort. Ingen ö-bonus.',
+        description: 'Hela kartan är dold från start. Spelet placerar allas startbyar rättvist (det känner till kartan), bygg för att avslöja rutorna runt omkring – varje ny resursruta har 50 % chans att ge 1 kort. Ingen ö-bonus.',
       },
     },
   },
   {
     id: 'fish',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Fishing',
@@ -58,7 +58,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'randomWorld',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Random world',
@@ -72,7 +72,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'metropolis',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Metropolis',
@@ -86,15 +86,29 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'scouting',
-    defaultOn: false,
+    defaultOn: true,
     text: {
       en: {
         name: 'Scouting',
-        description: 'Each road or ship you build has a 50% chance to find 1 card from one of the two tiles beside it (sea gives fish with Fishing, gold any resource). The bandit and pirate block their tile.',
+        description: 'Each road or ship you build has a 25% chance to find 1 card from one of the two tiles beside it (50/50 which one) (sea gives fish with Fishing, gold any resource). The bandit and pirate block their tile.',
       },
       sv: {
         name: 'Spaning',
-        description: 'Varje väg eller skepp du bygger har 50 % chans att hitta 1 kort från en av de två rutorna bredvid (hav ger fisk med Fiske, guld valfri resurs). Rövaren och piraten blockerar sin ruta.',
+        description: 'Varje väg eller skepp du bygger har 25 % chans att hitta 1 kort från en av de två rutorna bredvid (50/50 vilken) (hav ger fisk med Fiske, guld valfri resurs). Rövaren och piraten blockerar sin ruta.',
+      },
+    },
+  },
+  {
+    id: 'banditFriend',
+    defaultOn: true,
+    text: {
+      en: {
+        name: "Bandit's friend",
+        description: "Adds the development card Bandit's friend: the bandit hands you every card it blocks from production until it is moved.",
+      },
+      sv: {
+        name: 'Rövarens vän',
+        description: 'Lägger till utvecklingskortet Rövarens vän: rövaren ger dig alla kort den blockerar från produktionen tills den flyttas.',
       },
     },
   },
