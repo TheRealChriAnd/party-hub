@@ -213,6 +213,23 @@ describe('Everlands host', () => {
     expect(g.pub().phase).toBe('main');
   });
 
+  it('the pirate steals from a village on its coast', () => {
+    const g = setup(3, 3);
+    begin(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const v = validSettlements(h.view(), 1, true).find((x) => geo.vertices[x].hexes.some((t) => canMoveRobberTo(h.view(), t) && h.map.tiles[t].terrain === 'sea'))!;
+    const sea = geo.vertices[v].hexes.find((t) => canMoveRobberTo(h.view(), t) && h.map.tiles[t].terrain === 'sea')!;
+    h.buildings[v] = { seat: 1, city: false };
+    h.seats[1].hand = hand({ ore: 1 });
+    h.seats[0].hand = hand({});
+    h.phase = 'robber';
+    h.current = 0;
+    g.act(0, { type: 'MOVE_ROBBER', hex: sea });
+    expect(h.pirate).toBe(sea);
+    expect(h.seats[0].hand).toEqual(hand({ ore: 1 }));
+  });
+
   it('longest route needs 5 pieces and is cut by an opponent village', () => {
     const g = setup(3);
     begin(g);
@@ -238,7 +255,8 @@ describe('Everlands host', () => {
     expect(longestRoute(h.view(), 0)).toBe(3);
   });
 
-  it('ships join roads only at a building and move only from an open end', () => {
+  it('ships and roads join anywhere and ships move only from an open end', () => {
+
     const g = setup(3);
     begin(g);
     const h = g.host;
@@ -248,15 +266,22 @@ describe('Everlands host', () => {
     h.buildings[coastal] = { seat: 0, city: false };
     const ships = validRoutes(h.view(), 0, true);
     expect(ships.length).toBeGreaterThan(0);
-    h.routes[ships[0]] = { seat: 0, ship: true, builtTurn: 1 };
+    // A ship along the coast, so a road can go on from its far end.
+    const ship = ships.find((e) => {
+      const far = geo.edges[e].v.find((v) => v !== coastal)!;
+      return geo.vertices[far].edges.some((x) => x !== e && geo.edges[x].hexes.some((t) => h.map.tiles[t].terrain !== 'sea'));
+    })!;
+    h.routes[ship] = { seat: 0, ship: true, builtTurn: 1 };
     h.turn = 1;
     expect(movableShips(h.view(), 0, 1)).toEqual([]); // built this turn
     h.turn = 2;
-    expect(movableShips(h.view(), 0, 2)).toEqual([ships[0]]);
-    // A road can't continue from the far end of the ship.
-    const far = geo.edges[ships[0]].v.find((v) => v !== coastal)!;
-    const roadsFromFar = geo.vertices[far].edges.filter((e) => e !== ships[0] && validRoutes(h.view(), 0, false).includes(e));
-    expect(roadsFromFar).toEqual([]);
+    expect(movableShips(h.view(), 0, 2)).toEqual([ship]);
+    // A road continues from the far end of the ship, which then no longer has an open end.
+    const far = geo.edges[ship].v.find((v) => v !== coastal)!;
+    const road = geo.vertices[far].edges.find((e) => e !== ship && validRoutes(h.view(), 0, false).includes(e));
+    expect(road).toBeDefined();
+    h.routes[road!] = { seat: 0, ship: false, builtTurn: 1 };
+    expect(movableShips(h.view(), 0, 2)).toEqual([]);
   });
 
   it('player trades swap cards when another player accepts', () => {

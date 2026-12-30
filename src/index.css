@@ -239,6 +239,19 @@ button:disabled {
   0% { opacity: 0; transform: translateX(var(--from, -30vw)); }
   100% { opacity: 1; transform: none; }
 }
+.el-medal {
+  animation: el-medal 0.9s var(--ease-spring) 0.15s both;
+}
+@keyframes el-medal {
+  0% { opacity: 0; transform: scale(0.2) rotate(-35deg); }
+  100% { opacity: 1; transform: none; }
+}
+.el-rays {
+  animation: el-rays 14s linear infinite;
+}
+@keyframes el-rays {
+  to { transform: rotate(1turn); }
+}
 .el-fogout {
   transform-box: fill-box;
   transform-origin: center;

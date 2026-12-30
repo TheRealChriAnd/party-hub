@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare';
 
 let ctx: AudioContext | null = null;
 
@@ -108,6 +108,12 @@ export function playSound(name: SoundName): void {
       tone(c, 233, t + 0.22, 0.32, { type: 'sawtooth', volume: 0.1 });
       tone(c, 185, t + 0.46, 0.7, { type: 'sawtooth', volume: 0.12, slideTo: 140 });
       tone(c, 92, t, 1.1, { type: 'square', volume: 0.06, slideTo: 70 });
+      break;
+    case 'fanfare':
+      // Short brass-like call: two pickups and a held major chord.
+      [392, 523].forEach((f, i) => tone(c, f, t + i * 0.11, 0.1, { type: 'sawtooth', volume: 0.08 }));
+      [523, 659, 784].forEach((f) => tone(c, f, t + 0.24, 0.75, { type: 'sawtooth', volume: 0.06 }));
+      [1047, 1319].forEach((f) => tone(c, f, t + 0.24, 0.8, { type: 'triangle', volume: 0.12 }));
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

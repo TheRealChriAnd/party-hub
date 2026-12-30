@@ -59,7 +59,8 @@ export const COSTS: Record<Piece, Partial<Hand>> = {
   dev: { wool: 1, grain: 1, ore: 1 },
 };
 
-export const PIECE_LIMITS = { roads: 15, ships: 15, settlements: 5, cities: 4, metropolises: 3 };
+/** Roads and ships are unlimited. */
+export const PIECE_LIMITS = { settlements: 5, cities: 4, metropolises: 3 };
 
 /** Piece colours per seat. Chosen to stand out against every terrain colour. */
 export const SEAT_COLORS = ['#e5484d', '#3b82f6', '#f4f1ea', '#f28c28', '#22a06b', '#9b6dde'];
@@ -98,7 +99,7 @@ export interface SeatPublic {
   knights: number;
   /** Visible points (hidden victory point cards are only added at game over). */
   vp: number;
-  left: { roads: number; ships: number; settlements: number; cities: number; metropolises: number };
+  left: { settlements: number; cities: number; metropolises: number };
   /** Outer islands this seat has settled (2 points each). */
   islands: number[];
   routeLength: number;
@@ -314,11 +315,11 @@ function seaAt(view: BoardView, hexes: number[]): boolean {
 const ownBuilding = (view: BoardView, seat: number, v: number) => view.buildings[v]?.seat === seat;
 const foreignBuilding = (view: BoardView, seat: number, v: number) => !!view.buildings[v] && view.buildings[v].seat !== seat;
 
-/** A road or ship continues from vertex v if the seat has a building there, or a matching route not cut by an opponent. */
-function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, ship: boolean, except: number): boolean {
+/** A road or ship continues from vertex v if the seat has a building there, or any of its routes not cut by an opponent. */
+function continuesAt(view: BoardView, geo: Geometry, seat: number, v: number, except: number): boolean {
   if (ownBuilding(view, seat, v)) return true;
   if (foreignBuilding(view, seat, v)) return false;
-  return geo.vertices[v].edges.some((e) => e !== except && view.routes[e]?.seat === seat && view.routes[e].ship === ship);
+  return geo.vertices[v].edges.some((e) => e !== except && view.routes[e]?.seat === seat);
 }
 
 /**
@@ -365,7 +366,7 @@ export function canPlaceRoute(view: BoardView, seat: number, e: number, ship: bo
   if (ship) {
     if (edge.hexes.length < 2 || !seaAt(view, edge.hexes) || edge.hexes.includes(view.pirate)) return false;
   } else if (!landAt(view, edge.hexes)) return false;
-  return edge.v.some((v) => continuesAt(view, geo, seat, v, ship, opts.ignore ?? -1));
+  return edge.v.some((v) => continuesAt(view, geo, seat, v, opts.ignore ?? -1));
 }
 
 /** Ships at the open end of a line (not between two of your buildings), not built this turn, not next to the pirate. */
@@ -375,7 +376,7 @@ export function movableShips(view: BoardView, seat: number, turn: number): numbe
     const e = Number(key);
     if (r.seat !== seat || !r.ship || r.builtTurn === turn || geo.edges[e].hexes.includes(view.pirate)) return [];
     const open = geo.edges[e].v.some(
-      (v) => !ownBuilding(view, seat, v) && !geo.vertices[v].edges.some((o) => o !== e && view.routes[o]?.seat === seat && view.routes[o].ship),
+      (v) => !ownBuilding(view, seat, v) && !geo.vertices[v].edges.some((o) => o !== e && view.routes[o]?.seat === seat),
     );
     return open ? [e] : [];
   });
@@ -386,21 +387,20 @@ export function shipTargets(view: BoardView, seat: number, from: number): number
   return geo.edges.flatMap((_, e) => (e !== from && canPlaceRoute(view, seat, e, true, { ignore: from }) ? [e] : []));
 }
 
-/** Longest continuous line of roads and ships. Opponent buildings cut it; roads and ships only join at your own building. */
+/** Longest continuous line of roads and ships (they join anywhere). Opponent buildings cut it. */
 export function longestRoute(view: BoardView, seat: number): number {
   const geo = geometryFor(view.tiles);
   const mine = new Set(Object.entries(view.routes).filter(([, r]) => r.seat === seat).map(([e]) => Number(e)));
   let best = 0;
   const used = new Set<number>();
-  const walk = (e: number, at: number, len: number) => {
+  const walk = (at: number, len: number) => {
     best = Math.max(best, len);
     if (foreignBuilding(view, seat, at)) return;
     for (const next of geo.vertices[at].edges) {
       if (!mine.has(next) || used.has(next)) continue;
-      if (view.routes[next].ship !== view.routes[e].ship && !ownBuilding(view, seat, at)) continue;
       used.add(next);
       const [a, b] = geo.edges[next].v;
-      walk(next, a === at ? b : a, len + 1);
+      walk(a === at ? b : a, len + 1);
       used.delete(next);
     }
   };
@@ -408,7 +408,7 @@ export function longestRoute(view: BoardView, seat: number): number {
     for (const start of geo.edges[e].v) {
       used.add(e);
       const [a, b] = geo.edges[e].v;
-      walk(e, a === start ? b : a, 1);
+      walk(a === start ? b : a, 1);
       used.delete(e);
     }
   }
@@ -436,13 +436,12 @@ export function canMoveRobberTo(view: BoardView, hex: number): boolean {
   return true;
 }
 
-/** Seats that can be robbed after moving the bandit (land) or pirate (sea) to `hex`. */
+/** Seats that can be robbed after moving the bandit (land) or pirate (sea) to `hex`: buildings on its corners, and for the pirate also ships on its sides. */
 export function victimsAt(view: BoardView, hex: number, thief: number): number[] {
   const geo = geometryFor(view.tiles);
   const seats = new Set<number>();
-  if (isLand(view.tiles[hex])) {
-    for (const v of geo.hexCorners[hex]) if (view.buildings[v]) seats.add(view.buildings[v].seat);
-  } else {
+  for (const v of geo.hexCorners[hex]) if (view.buildings[v]) seats.add(view.buildings[v].seat);
+  if (!isLand(view.tiles[hex])) {
     for (const e of geo.hexEdges[hex]) if (view.routes[e]?.ship) seats.add(view.routes[e].seat);
   }
   seats.delete(thief);

@@ -42,8 +42,6 @@ export interface BoardProps {
   padding?: readonly [number, number, number, number];
   /** Surround the map with open sea so it runs off the edges of the view. */
   fill?: boolean;
-  /** Zoom further in to the highlighted targets so they are easy to tap. */
-  focus?: boolean;
   highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[] };
   selected?: { kind: PickKind; id: number } | null;
   onPick?(kind: PickKind, id: number): void;
@@ -837,35 +835,14 @@ const EDGE_MARGIN = 0.4 * S;
 const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
 
 function BoardImpl({
-  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false, focus = false,
+  state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false,
   highlight, selected, onPick, rolled, fx, lifting, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
   const { geo, proj, vertexPos, centers, corners, poly, filler, box } = useLayout(tiles, iso, crop, padding, fill);
 
-  const viewBox = useMemo(() => {
-    if (!focus || !highlight) return fmtBox(box);
-    const points = [
-      ...(highlight.vertices ?? []).map((v) => vertexPos[v]),
-      ...(highlight.edges ?? []).flatMap((e) => geo.edges[e].v.map((v) => vertexPos[v])),
-      ...(highlight.hexes ?? []).flatMap((h) => corners(h)),
-    ];
-    if (!points.length) return fmtBox(box);
-    const xs = points.map((p) => p[0]);
-    const ys = points.map((p) => p[1]);
-    const pad = 9;
-    const min = 46;
-    const w = Math.max(min, Math.max(...xs) - Math.min(...xs) + pad * 2);
-    const h = Math.max(min, Math.max(...ys) - Math.min(...ys) + pad * 2);
-    // Not worth zooming when the targets already cover most of the board.
-    if (w * h > box.w * box.h * 0.6) return fmtBox(box);
-    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-    const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-    const x = Math.min(Math.max(cx - w / 2, box.x), box.x + box.w - w);
-    const y = Math.min(Math.max(cy - h / 2, box.y), box.y + box.h - h);
-    return fmtBox({ x, y, w, h });
-  }, [focus, highlight, box, vertexPos, geo, corners]);
+  const viewBox = fmtBox(box);
 
   // Static terrain layer only depends on the tiles.
   const terrain = useMemo(() => {
@@ -1057,6 +1034,7 @@ function BoardImpl({
       {highlight?.hexes?.map((h) => (
         <polygon
           key={`hh${h}`}
+          data-target
           points={pts(corners(h))}
           fill={isSel('hex', h) ? 'rgb(251 191 36 / 0.35)' : 'rgb(251 191 36 / 0.1)'}
           stroke="#fbbf24"
@@ -1070,7 +1048,7 @@ function BoardImpl({
         const [a, b] = geo.edges[e].v.map((v) => vertexPos[v]);
         const sel = isSel('edge', e);
         return (
-          <g key={`he${e}`} onClick={() => pick('edge', e)} style={{ cursor: 'pointer' }}>
+          <g key={`he${e}`} data-target onClick={() => pick('edge', e)} style={{ cursor: 'pointer' }}>
             <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth="5" />
             <line
               x1={a[0] + (b[0] - a[0]) * 0.2} y1={a[1] + (b[1] - a[1]) * 0.2} x2={b[0] + (a[0] - b[0]) * 0.2} y2={b[1] + (a[1] - b[1]) * 0.2}
@@ -1083,7 +1061,7 @@ function BoardImpl({
         const [x, y] = vertexPos[v];
         const sel = isSel('vertex', v);
         return (
-          <g key={`hv${v}`} onClick={() => pick('vertex', v)} style={{ cursor: 'pointer' }}>
+          <g key={`hv${v}`} data-target onClick={() => pick('vertex', v)} style={{ cursor: 'pointer' }}>
             <circle cx={x} cy={y} r="4.2" fill="transparent" />
             <circle cx={x} cy={y} r={sel ? 2 : 1.4} fill={sel ? '#fbbf24' : 'rgb(251 191 36 / 0.3)'} stroke="#fbbf24" strokeWidth="0.45" className={sel ? '' : 'el-pulse'} />
           </g>

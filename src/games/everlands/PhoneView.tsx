@@ -414,8 +414,8 @@ function CardsPanel({ state, priv, act, onlyKnight = false }: { state: ElPublicS
 }
 
 const BUILD_ITEMS: { piece: Piece; mode?: Mode; left?: keyof ElPublicState['seats'][number]['left']; feature?: string }[] = [
-  { piece: 'road', mode: 'road', left: 'roads' },
-  { piece: 'ship', mode: 'ship', left: 'ships' },
+  { piece: 'road', mode: 'road' },
+  { piece: 'ship', mode: 'ship' },
   { piece: 'settlement', mode: 'settlement', left: 'settlements' },
   { piece: 'city', mode: 'city', left: 'cities' },
   { piece: 'metropolis', mode: 'metropolis', left: 'metropolises', feature: 'metropolis' },
@@ -431,7 +431,7 @@ function BuildPanel({ state, priv, spots, onMode, act }: {
     <div className="flex flex-col gap-2">
       {BUILD_ITEMS.filter((item) => !item.feature || state.settings.features[item.feature]).map(({ piece, mode, left }) => {
         const afford = hasCards(priv.hand, COSTS[piece]);
-        const remaining = left ? seat.left[left] : state.devLeft;
+        const remaining = left ? seat.left[left] : piece === 'dev' ? state.devLeft : Infinity;
         const where = mode ? spots[mode] : 1;
         return (
           <button
@@ -442,7 +442,7 @@ function BuildPanel({ state, priv, spots, onMode, act }: {
           >
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{t.pieces[piece]}</span>
-              <span className="block text-xs text-white/45">{remaining <= 0 ? t.piecesLeft(0) : where === 0 ? t.noSpot : t.piecesLeft(remaining)}</span>
+              <span className="block text-xs text-white/45">{remaining <= 0 ? t.piecesLeft(0) : where === 0 ? t.noSpot : Number.isFinite(remaining) ? t.piecesLeft(remaining) : t.noLimit}</span>
             </span>
             <Cards hand={COSTS[piece]} size="size-6" />
           </button>
@@ -529,8 +529,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   const left = state.seats[seat].left;
   const view = state;
   const mainModes: Record<Mode, number[]> = {
-    road: left.roads > 0 ? validRoutes(view, seat, false) : [],
-    ship: left.ships > 0 ? validRoutes(view, seat, true) : [],
+    road: validRoutes(view, seat, false),
+    ship: validRoutes(view, seat, true),
     settlement: left.settlements > 0 ? validSettlements(view, seat, false) : [],
     city: left.cities > 0 ? Object.keys(state.buildings).map(Number).filter((v) => canBuildCity(view, seat, v)) : [],
     metropolis: state.settings.features.metropolis && left.metropolises > 0 ? Object.keys(state.buildings).map(Number).filter((v) => canBuildMetropolis(view, seat, v)) : [],
@@ -550,7 +550,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       target = { kind: 'hex', ids: state.tiles.flatMap((_, h) => (canMoveRobberTo(view, h) ? [h] : [])) };
       hint = t.tapHex;
     } else if (state.phase === 'roadBuilding') {
-      target = { kind: 'edge', ids: [...new Set([...(left.roads ? mainModes.road : []), ...(left.ships ? mainModes.ship : [])])] };
+      target = { kind: 'edge', ids: [...new Set([...mainModes.road, ...mainModes.ship])] };
       hint = t.tapSpot;
     } else if (state.phase === 'main' && ui.mode) {
       if (ui.mode === 'moveShip') {
@@ -575,8 +575,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
   // A coastal edge can take either a road or a ship.
   const edgeChoices = (e: number): ('road' | 'ship')[] => {
     const opts: ('road' | 'ship')[] = [];
-    if (left.roads > 0 && canPlaceRoute(view, seat, e, false)) opts.push('road');
-    if (left.ships > 0 && canPlaceRoute(view, seat, e, true)) opts.push('ship');
+    if (canPlaceRoute(view, seat, e, false)) opts.push('road');
+    if (canPlaceRoute(view, seat, e, true)) opts.push('ship');
     return opts;
   };
 
@@ -705,8 +705,8 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
         </span>
       </div>
 
-      <PanZoom className="h-[42svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]">
-        <Board state={state} crop fill focus highlight={highlight} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
+      <PanZoom className="h-[42svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]" focusKey={target && target.ids.length ? `${target.kind}:${target.ids.join()}` : null}>
+        <Board state={state} crop fill highlight={highlight} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
       </PanZoom>
 
       {hint && <div className="animate-enter text-center text-sm text-accent-soft">{hint}</div>}

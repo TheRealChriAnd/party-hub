@@ -156,8 +156,10 @@ src/games/<game-id>/  One folder per game (plugin)
 ### Everlands rules
 
 - Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
-  sea, and the last ship of an open route can be moved), villages, cities, development cards,
-  bandit and pirate, longest route (roads + ships), largest army, and wildlands (a patchwork tile of every terrain: pick any resource).
+  sea, the last ship of an open route can be moved, and roads and ships connect anywhere; there is
+  no limit on how many you build), villages, cities, development cards, bandit and pirate (the pirate
+  steals from villages and cities on its coast as well as from ships beside it), longest route
+  (roads + ships), largest army, and wildlands (a patchwork tile of every terrain: pick any resource).
 - The start is villages only: each player places 2 villages in snake order (no starting roads), and
   the second village pays out its neighbouring resources.
 - Villages only go on every other corner of the grid (the top corner of a hex and its two lower side
@@ -171,9 +173,9 @@ src/games/<game-id>/  One folder per game (plugin)
   with Fog of war). Around it is a ring of sea tiles cut by the screen edge. They are never fogged and
   still give fish, but only their corners and sides that touch a whole tile can be built on.
   The board is alive: waves roll, fish swim, fog clouds drift, sheep wander and graze, trees, grass and wheat sway, ships rock and chimneys smoke. Dice rolls appear as a big overlay, the producing tiles
-  light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog or while scouting. Trades show both names with the cards flying between them, and moving the bandit or pirate plays a warning sound. New buildings land
+  light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog or while scouting. Trades show both names with the cards flying between them, moving the bandit or pirate plays a warning sound, and the longest route, largest army and new islands are announced with a medal and a fanfare. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
-  It zooms to the spots you can pick, and nothing is placed until you tap the confirm button.
+  It eases in on the spots you can pick but can still be panned and zoomed out, and nothing is placed until you tap the confirm button.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
   phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or

@@ -542,8 +542,6 @@ export class EverlandsHost implements GameHost {
   }
 
   private placeRoute(seat: number, e: number, ship: boolean): boolean {
-    const s = this.seats[seat];
-    if ((ship ? s.left.ships : s.left.roads) <= 0) return false;
     const piece: Piece = ship ? 'ship' : 'road';
     if (this.phase === 'roadBuilding') {
       if (this.freeRoutes <= 0 || !canPlaceRoute(this.view(), seat, e, ship)) return false;
@@ -551,8 +549,6 @@ export class EverlandsHost implements GameHost {
       return false;
     }
     this.routes[e] = { seat, ship, builtTurn: this.turn };
-    if (ship) s.left.ships--;
-    else s.left.roads--;
     this.addLog({ k: 'build', seat, piece, at: e });
     this.ctx.sound('build');
     this.revealAround(seat, geometryFor(this.map.tiles).edges[e].v);
@@ -592,8 +588,7 @@ export class EverlandsHost implements GameHost {
   }
 
   private anyFreeRoute(seat: number): boolean {
-    const s = this.seats[seat];
-    return (s.left.roads > 0 && validRoutes(this.view(), seat, false).length > 0) || (s.left.ships > 0 && validRoutes(this.view(), seat, true).length > 0);
+    return validRoutes(this.view(), seat, false).length > 0 || validRoutes(this.view(), seat, true).length > 0;
   }
 
   private advancePlacement(): void {
