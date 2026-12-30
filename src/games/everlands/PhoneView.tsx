@@ -8,7 +8,7 @@ import { Board, type PickKind } from './Board';
 import { FEATURES } from './features';
 import { ResourceIcon } from './icons';
 import {
-  COSTS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
+  COSTS, DEFAULT_SOUND, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TARGET_VP_OPTIONS,
   cardKinds, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
   type Card, type DevCard, type ElAction, type ElSave, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
@@ -150,10 +150,41 @@ function SaveBackup({ save }: { save: ElSave }) {
   );
 }
 
+const SOUND_PREF = 'everlands.sound';
+
+const isLevel = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= SOUND_MAX;
+
+function readSoundPref(): { music: number; ambience: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SOUND_PREF) ?? 'null') as { music?: unknown; ambience?: unknown } | null;
+    return v && isLevel(v.music) && isLevel(v.ambience) ? { music: v.music, ambience: v.ambience } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** VIP: music and nature-sound volume on the TV (and second screens). */
 function TvSound({ state, act, collapsible = false }: { state: ElPublicState; act(a: ElAction): void; collapsible?: boolean }) {
   const t = useT(STRINGS);
   const [open, setOpen] = useState(!collapsible);
+  const sound = { ...DEFAULT_SOUND, ...state.settings.sound };
+  // The VIP's phone remembers their volume and brings it to each new game.
+  const synced = useRef(false);
+  useEffect(() => {
+    if (synced.current) return;
+    synced.current = true;
+    if (state.phase !== 'setup') return;
+    const saved = readSoundPref();
+    if (saved && (saved.music !== sound.music || saved.ambience !== sound.ambience)) act({ type: 'SET_SOUND', ...saved });
+  }, [state.phase, sound.music, sound.ambience, act]);
+  const setLevel = (key: 'music' | 'ambience', n: number) => {
+    act({ type: 'SET_SOUND', [key]: n });
+    try {
+      localStorage.setItem(SOUND_PREF, JSON.stringify({ ...sound, [key]: n }));
+    } catch {
+      // Private mode: the volume just isn't remembered.
+    }
+  };
   if (!open) {
     return (
       <button className="btn mx-auto px-3 py-2 text-sm text-white/45" onClick={() => setOpen(true)}>
@@ -162,8 +193,8 @@ function TvSound({ state, act, collapsible = false }: { state: ElPublicState; ac
     );
   }
   const rows = [
-    { key: 'music', label: t.music, value: state.sound.music },
-    { key: 'ambience', label: t.ambience, value: state.sound.ambience },
+    { key: 'music', label: t.music, value: sound.music },
+    { key: 'ambience', label: t.ambience, value: sound.ambience },
   ] as const;
   return (
     <Section title={t.tvSound}>
@@ -176,7 +207,7 @@ function TvSound({ state, act, collapsible = false }: { state: ElPublicState; ac
                 key={n}
                 aria-pressed={n === row.value}
                 aria-label={n === 0 ? `${row.label} ${t.soundOff}` : `${row.label} ${n}`}
-                onClick={() => act({ type: 'SET_SOUND', [row.key]: n })}
+                onClick={() => setLevel(row.key, n)}
                 className={`flex h-9 flex-1 items-end justify-center gap-0.5 rounded-lg border pb-2 text-xs font-medium transition-all duration-300 ${
                   n === row.value ? 'border-accent/50 bg-accent/10 text-accent-soft' : 'border-white/10 bg-white/[0.03] text-white/55'
                 }`}

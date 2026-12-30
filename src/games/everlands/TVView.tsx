@@ -8,7 +8,7 @@ import { Board, type BoardProps } from './Board';
 import { FEATURES } from './features';
 import { Soundscape } from './music';
 import { RESOURCE_COLORS, ResourceIcon } from './icons';
-import { CARDS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, tileGives, type Card, type ElPublicState, type Hand, type LogEntry } from './rules';
+import { CARDS, DEFAULT_SOUND, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, tileGives, type Card, type ElPublicState, type Hand, type LogEntry } from './rules';
 import { Cards, Die, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
@@ -644,8 +644,16 @@ function useSoundscape(state: ElPublicState) {
       scape.current = null;
     };
   }, []);
-  const { music, ambience } = state.sound;
+  const { music, ambience } = { ...DEFAULT_SOUND, ...state.settings.sound };
   useEffect(() => scape.current?.setLevels({ music, ambience }), [music, ambience]);
+  // Nature follows the board: open water swells the surf, land out of the fog brings the birds.
+  // Rounded so the mix only moves when the map really changes.
+  const open = state.tiles.filter((t) => t.terrain !== 'fog');
+  const all = Math.max(1, state.tiles.length);
+  const seaShare = Math.round(Math.min(1, (1.6 * open.filter((t) => t.terrain === 'sea').length) / all) * 10) / 10;
+  const landShare = Math.round(Math.min(1, (2 * open.filter((t) => t.terrain !== 'sea').length) / all) * 10) / 10;
+  const quiet = state.phase === 'gameOver';
+  useEffect(() => scape.current?.setScene({ sea: seaShare, land: landShare, quiet }), [seaShare, landShare, quiet]);
   const lead = state.phase === 'setup' ? 0 : Math.max(0, ...state.seats.map((s) => s.vp)) / state.settings.targetVp;
   const era = lead < 0.4 ? 0 : lead < 0.6 ? 1 : lead < 0.8 ? 2 : 3;
   useEffect(() => scape.current?.setEra(era), [era]);

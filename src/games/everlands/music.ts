@@ -3,7 +3,9 @@
  * - music: calm, modal "world" pieces in the spirit of strategy-game scores: a string pad, a harp,
  *   a wooden flute, bass and frame drums. Pieces are separated by quiet gaps, and the arrangement grows
  *   with the game's "era" (how close the leader is to winning).
- * - ambience: sea swells with foaming surf, and birds (songbirds, trills and gulls).
+ * - ambience: sea swells with foaming surf, and birds (songbirds, trills and gulls). It follows the board:
+ *   the sea is louder the more open water is visible, and birds sing more as land comes out of the fog
+ *   (gulls over open sea, songbirds over land). Nature sounds fade down on the winner screen.
  *
  * To be light on a Chromecast, each music piece and a seamless sea loop are rendered ahead of time on the
  * browser's background audio thread (OfflineAudioContext). Live playback is then one buffer per layer;
@@ -14,6 +16,12 @@ export interface SoundLevels {
   music: number;
   ambience: number;
 }
+/** What the board shows, 0–1 each: open (unfogged) sea and land, and whether nature should step back. */
+export interface Scene {
+  sea: number;
+  land: number;
+  quiet: boolean;
+}
 /** Levels go from 0 (off) to SOUND_MAX. */
 export const SOUND_MAX = 4;
 
@@ -23,6 +31,7 @@ const AMBIENCE_GAIN = [0, 0.2, 0.4, 0.6, 0.8];
 const RATE = 22050;
 const SEA_LOOP = 40;
 
+const clamp01 = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
 const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
@@ -55,6 +64,9 @@ export class Soundscape {
   readonly c: AudioContext;
   private readonly music: GainNode;
   private readonly ambience: GainNode;
+  private readonly sea: GainNode;
+  private readonly birdsOut: GainNode;
+  private scene: Scene = { sea: 0.5, land: 0.5, quiet: false };
   private readonly playing = new Set<AudioBufferSourceNode>();
   private levels: SoundLevels = { music: 0, ambience: 0 };
   private era = 0;
@@ -76,6 +88,11 @@ export class Soundscape {
     this.ambience.gain.value = 0;
     this.music.connect(limiter);
     this.ambience.connect(limiter);
+    this.sea = c.createGain();
+    this.birdsOut = c.createGain();
+    this.sea.connect(this.ambience);
+    this.birdsOut.connect(this.ambience);
+    this.applyScene(0);
     this.nextBird = c.currentTime + rand(2, 5);
   }
 
@@ -85,7 +102,7 @@ export class Soundscape {
       const src = this.c.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(this.ambience);
+      src.connect(this.sea);
       src.start();
       this.playing.add(src);
     });
@@ -99,6 +116,21 @@ export class Soundscape {
     this.levels = levels;
     this.music.gain.setTargetAtTime(MUSIC_GAIN[levels.music] ?? 0, t, 0.4);
     this.ambience.gain.setTargetAtTime(AMBIENCE_GAIN[levels.ambience] ?? 0, t, 0.4);
+  }
+
+  /** Fades the sea and birds towards what the board shows now. */
+  setScene(scene: Scene): void {
+    this.scene = { sea: clamp01(scene.sea), land: clamp01(scene.land), quiet: scene.quiet };
+    this.applyScene(2);
+  }
+
+  private applyScene(fade: number): void {
+    const { sea, land, quiet } = this.scene;
+    const t = this.c.currentTime;
+    const step = quiet ? 0.35 : 1;
+    // Some surf is always heard (the board is framed by sea); open water makes it swell.
+    this.sea.gain.setTargetAtTime((0.4 + 0.6 * sea) * step, t, fade || 0.01);
+    this.birdsOut.gain.setTargetAtTime((0.3 + 0.7 * Math.max(land, sea * 0.6)) * step, t, fade || 0.01);
   }
 
   /** 0 (quiet start) … 3 (end game): more instruments join as the game heats up. */
@@ -147,7 +179,10 @@ export class Soundscape {
   private birds(horizon: number): void {
     while (this.nextBird < horizon) {
       if (this.levels.ambience > 0 && this.nextBird > this.c.currentTime) this.bird(this.nextBird);
-      this.nextBird = Math.max(this.nextBird, this.c.currentTime) + rand(3, 11);
+      // More visible land (and to a lesser degree sea, for gulls) means more birds.
+      const { sea, land, quiet } = this.scene;
+      const busy = (0.25 + 1.1 * land + 0.35 * sea) * (quiet ? 0.4 : 1);
+      this.nextBird = Math.max(this.nextBird, this.c.currentTime) + rand(3, 11) / busy;
     }
   }
   private bird(t: number): void {
@@ -156,8 +191,10 @@ export class Soundscape {
     pan.pan.value = rand(-0.9, 0.9);
     const out = c.createGain();
     out.gain.value = rand(0.5, 1);
-    out.connect(pan).connect(this.ambience);
-    const kind = Math.random();
+    out.connect(pan).connect(this.birdsOut);
+    // Gulls over open sea, songbirds and trills over land.
+    const gull = 0.15 + (0.7 * this.scene.sea) / (this.scene.sea + this.scene.land + 0.01);
+    const kind = Math.random() < gull ? 1 : Math.random() * 0.75;
     if (kind < 0.5) {
       // Songbird: a few quick chirps.
       const base = rand(2600, 4200);

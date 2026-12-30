@@ -74,7 +74,11 @@ export interface Settings {
   targetVp: number;
   /** Optional Everlands rules (see features.ts), keyed by feature id. */
   features: Record<string, boolean>;
+  /** TV music and nature-sound volume, 0 (off) to 4. Kept in saves; older saves lack it. */
+  sound?: { music: number; ambience: number };
 }
+
+export const DEFAULT_SOUND = { music: 2, ambience: 2 } as const;
 
 export type Phase =
   | 'setup' // VIP picks options
@@ -167,8 +171,7 @@ export interface ElPublicState {
   army: number | null;
   /** Seat that befriended the bandit (until it is moved). */
   friend: number | null;
-  /** TV music and nature-sound volume, 0 (off) to 4. A room preference, not saved with the game. */
-  sound: { music: number; ambience: number };
+
   bank: Hand;
   devLeft: number;
   log: LogEntry[];

@@ -120,9 +120,9 @@ describe('Everlands host', () => {
     begin(g);
     g.host.handleAction('p1', { type: 'SET_SOUND', music: 0 });
     g.host.handleAction('p0', { type: 'SET_SOUND', ambience: 9 });
-    expect(g.pub().sound).toEqual({ music: 2, ambience: 2 });
+    expect(g.pub().settings.sound).toEqual({ music: 2, ambience: 2 });
     g.host.handleAction('p0', { type: 'SET_SOUND', music: 0, ambience: 4 });
-    expect(g.pub().sound).toEqual({ music: 0, ambience: 4 });
+    expect(g.pub().settings.sound).toEqual({ music: 0, ambience: 4 });
   });
 
   it('places villages only, in snake order, and pays out for the second village', () => {
@@ -691,6 +691,19 @@ describe('save and load', () => {
     expect(after.seats.map((s) => s.cards)).toEqual(before.seats.map((s) => s.cards));
     expect(h.host.seats[0].playerId).toBe('p1');
     expect(h.host.seats[0].hand).toEqual(g.host.seats[0].hand);
+  });
+
+  it('the TV volume is part of the saved settings; older saves keep the current one', () => {
+    const { save } = played();
+    expect(save.settings.sound).toEqual({ music: 2, ambience: 2 });
+    const h = setup(3, 9);
+    h.host.handleAction('p0', { type: 'LOAD', save: { ...save, settings: { ...save.settings, sound: { music: 0, ambience: 3 } } } });
+    expect(h.pub().settings.sound).toEqual({ music: 0, ambience: 3 });
+    const old = setup(3, 9);
+    old.host.handleAction('p0', { type: 'SET_SOUND', music: 4 });
+    old.host.handleAction('p0', { type: 'LOAD', save: { ...save, settings: { targetVp: save.settings.targetVp, features: save.settings.features } } });
+    expect(old.pub().phase).toBe('claim');
+    expect(old.pub().settings.sound).toEqual({ music: 4, ambience: 2 });
   });
 
   it('a seat can only be claimed once, and the VIP can go on without missing players', () => {

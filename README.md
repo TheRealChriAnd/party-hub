@@ -200,7 +200,11 @@ src/games/<game-id>/  One folder per game (plugin)
   bass, then frame drums and horn as the leader nears the target), with quiet gaps between pieces, plus sea swells and birds.
   Everything is generated in the browser: each music piece and a seamless sea loop are rendered ahead of time in an
   `OfflineAudioContext` at 22 kHz, so live playback is just one buffer per layer. Only short bird calls are made live.
-  The VIP sets the TV's music and sea/bird volume (off, 1–4) from the phone. Second screens play the same soundscape.
+  The sea and birds follow the board: more open water makes the surf swell, land coming out of the fog brings more
+  birds (gulls over open sea, songbirds over land), and nature fades down on the winner screen.
+  The VIP sets the TV's music and sea/bird volume (off, 1–4) from the phone, in setup and during the game. The volume is
+  part of the game settings, so it is kept in saves and save files, and the VIP's phone remembers it for new games.
+  Second screens play the same soundscape.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
   phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or

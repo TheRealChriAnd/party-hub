@@ -5,7 +5,7 @@ import { defaultFeatures, FEATURES } from './features';
 import { generateMap, type GeneratedMap } from './maps';
 import { parseSave } from './save';
 import {
-  CARDS, COSTS, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
+  CARDS, COSTS, DEFAULT_SOUND, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
   autoSettlement, buildingVp, buildingYield, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
@@ -48,7 +48,7 @@ const isSoundLevel = (n: unknown): n is number => Number.isInteger(n) && (n as n
 
 export class EverlandsHost implements GameHost {
   phase: Phase = 'setup';
-  settings: Settings = { targetVp: 15, features: defaultFeatures() };
+  settings: Settings = { targetVp: 15, features: defaultFeatures(), sound: { ...DEFAULT_SOUND } };
   map: GeneratedMap;
   buildings: Record<number, Building> = {};
   routes: Record<number, Route> = {};
@@ -70,7 +70,6 @@ export class EverlandsHost implements GameHost {
   longest: number | null = null;
   army: number | null = null;
   friend: number | null = null;
-  sound = { music: 2, ambience: 2 };
   bank: Hand = emptyHand();
   deck: DevCard[] = [];
   winner: number | null = null;
@@ -146,7 +145,7 @@ export class EverlandsHost implements GameHost {
     const over = this.phase === 'gameOver';
     return {
       phase: this.phase,
-      settings: { targetVp: this.settings.targetVp, features: { ...this.settings.features } },
+      settings: { targetVp: this.settings.targetVp, features: { ...this.settings.features }, sound: { ...DEFAULT_SOUND, ...this.settings.sound } },
       tiles: this.tiles(),
       harbors: this.harbors(),
       robber: this.shown(this.robber),
@@ -179,7 +178,6 @@ export class EverlandsHost implements GameHost {
       longest: this.longest,
       army: this.army,
       friend: this.friend,
-      sound: { ...this.sound },
       bank: { ...this.bank },
       devLeft: this.deck.length,
       log: this.log,
@@ -313,8 +311,10 @@ export class EverlandsHost implements GameHost {
         break;
       case 'SET_SOUND': {
         if (!vip) break;
-        if (isSoundLevel(a.music)) this.sound.music = a.music;
-        if (isSoundLevel(a.ambience)) this.sound.ambience = a.ambience;
+        const sound = { ...DEFAULT_SOUND, ...this.settings.sound };
+        if (isSoundLevel(a.music)) sound.music = a.music;
+        if (isSoundLevel(a.ambience)) sound.ambience = a.ambience;
+        this.settings.sound = sound;
         ok = isSoundLevel(a.music) || isSoundLevel(a.ambience);
         break;
       }
@@ -1010,7 +1010,9 @@ export class EverlandsHost implements GameHost {
   private restore(s: ElSave): boolean {
     clearTimeout(this.autoTimer);
     this.gameId = s.id;
-    this.settings = s.settings;
+    // The volume comes back with the game; saves from before it existed keep the current one.
+    const sound = s.settings.sound && isSoundLevel(s.settings.sound.music) && isSoundLevel(s.settings.sound.ambience) ? s.settings.sound : this.settings.sound;
+    this.settings = { ...s.settings, sound: { ...DEFAULT_SOUND, ...sound } };
     this.map = { tiles: s.map.tiles, harbors: s.map.harbors, robber: s.robber, pirate: s.pirate };
     this.robber = s.robber;
     this.pirate = s.pirate;
