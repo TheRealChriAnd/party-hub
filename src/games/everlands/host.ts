@@ -44,6 +44,8 @@ function devDeck(large: boolean, friends: boolean): DevCard[] {
 
 type LogInput = LogEntry extends infer E ? (E extends LogEntry ? Omit<E, 'seq'> : never) : never;
 
+const isSoundLevel = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 4;
+
 export class EverlandsHost implements GameHost {
   phase: Phase = 'setup';
   settings: Settings = { targetVp: 15, features: defaultFeatures() };
@@ -68,6 +70,7 @@ export class EverlandsHost implements GameHost {
   longest: number | null = null;
   army: number | null = null;
   friend: number | null = null;
+  sound = { music: 2, ambience: 2 };
   bank: Hand = emptyHand();
   deck: DevCard[] = [];
   winner: number | null = null;
@@ -176,6 +179,7 @@ export class EverlandsHost implements GameHost {
       longest: this.longest,
       army: this.army,
       friend: this.friend,
+      sound: { ...this.sound },
       bank: { ...this.bank },
       devLeft: this.deck.length,
       log: this.log,
@@ -307,6 +311,13 @@ export class EverlandsHost implements GameHost {
           ok = true;
         }
         break;
+      case 'SET_SOUND': {
+        if (!vip) break;
+        if (isSoundLevel(a.music)) this.sound.music = a.music;
+        if (isSoundLevel(a.ambience)) this.sound.ambience = a.ambience;
+        ok = isSoundLevel(a.music) || isSoundLevel(a.ambience);
+        break;
+      }
       case 'NEW_MAP':
         if (this.phase === 'setup' && vip) {
           this.resetMap(this.newMap());

@@ -87,6 +87,12 @@ export function initCastSender(): void {
   document.head.appendChild(script);
 }
 
+/** Asks the Chromecast we're casting to to show another room as a second screen (it refuses if its own room has players). */
+export function castWatch(code: string): void {
+  if (snapshot.state !== 'connected' || !snapshot.roomCode || snapshot.roomCode === code) return;
+  castContext?.getCurrentSession()?.sendMessage(CAST_NAMESPACE, { type: 'WATCH', roomCode: code } satisfies CastMessage).catch(() => {});
+}
+
 export function requestCast(): void {
   if (!castContext) return;
   set({ error: null });

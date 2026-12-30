@@ -3,7 +3,8 @@ export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick
 
 let ctx: AudioContext | null = null;
 
-function audio(): AudioContext | null {
+/** The shared audio context (created on first use), or null where Web Audio is missing. */
+export function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, Dices, Download, Eye, FolderOpen, Hammer, History, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Share2, Shuffle, Trash2, Trophy, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Dices, Download, Eye, FolderOpen, Hammer, History, Layers, Map as MapIcon, Minus, Music, Plus, RotateCcw, Sailboat, Share2, Shuffle, Trash2, Trophy, X } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { PlayerInfo } from '../../core/protocol';
 import { playSound, unlockAudio } from '../../core/sound';
@@ -12,6 +12,7 @@ import {
   cardKinds, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, emptyHand, handTotal, hasCards, movableShips, shipTargets, tradeRates, validRoutes, validSettlements,
   type Card, type DevCard, type ElAction, type ElSave, type ElPrivateState, type ElPublicState, type Hand, type LogEntry, type Piece, type Resource,
 } from './rules';
+import { SOUND_MAX } from './music';
 import { PanZoom } from './PanZoom';
 import { SAVE_KEY } from './save';
 import { canShareSave, downloadSave, importSave, shareSave } from './saveFile';
@@ -145,6 +146,48 @@ function SaveBackup({ save }: { save: ElSave }) {
       <div className="text-sm text-white/50">{t.saveBackupHelp}</div>
       <SaveFileButtons save={save} />
       <button className="btn py-2 text-sm text-white/45" onClick={() => setOpen(false)}>{t.cancel}</button>
+    </Section>
+  );
+}
+
+/** VIP: music and nature-sound volume on the TV (and second screens). */
+function TvSound({ state, act, collapsible = false }: { state: ElPublicState; act(a: ElAction): void; collapsible?: boolean }) {
+  const t = useT(STRINGS);
+  const [open, setOpen] = useState(!collapsible);
+  if (!open) {
+    return (
+      <button className="btn mx-auto px-3 py-2 text-sm text-white/45" onClick={() => setOpen(true)}>
+        <Music className="size-4" /> {t.tvSound}
+      </button>
+    );
+  }
+  const rows = [
+    { key: 'music', label: t.music, value: state.sound.music },
+    { key: 'ambience', label: t.ambience, value: state.sound.ambience },
+  ] as const;
+  return (
+    <Section title={t.tvSound}>
+      {rows.map((row) => (
+        <div key={row.key} className="flex items-center gap-3">
+          <span className="w-24 shrink-0 text-sm text-white/65">{row.label}</span>
+          <div className="flex flex-1 gap-1.5" role="group" aria-label={row.label}>
+            {Array.from({ length: SOUND_MAX + 1 }, (_, n) => (
+              <button
+                key={n}
+                aria-pressed={n === row.value}
+                aria-label={n === 0 ? `${row.label} ${t.soundOff}` : `${row.label} ${n}`}
+                onClick={() => act({ type: 'SET_SOUND', [row.key]: n })}
+                className={`flex h-9 flex-1 items-end justify-center gap-0.5 rounded-lg border pb-2 text-xs font-medium transition-all duration-300 ${
+                  n === row.value ? 'border-accent/50 bg-accent/10 text-accent-soft' : 'border-white/10 bg-white/[0.03] text-white/55'
+                }`}
+              >
+                {n === 0 ? t.soundOff : Array.from({ length: n }, (_bar, i) => <span key={i} className="w-1 rounded-sm bg-current" style={{ height: `${5 + i * 3}px` }} />)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {collapsible && <button className="btn py-2 text-sm text-white/45" onClick={() => setOpen(false)}>{t.close}</button>}
     </Section>
   );
 }
@@ -300,6 +343,7 @@ function Setup({ state, lobby, me, act }: { state: ElPublicState; lobby: PhoneGa
           ))}
         </div>
       </Section>
+      <TvSound state={state} act={act} />
       <Section title={t.extraRules}>
         {FEATURES.length === 0 && <div className="text-sm text-white/45">{t.noExtraRules}</div>}
         {FEATURES.map((f) => {
@@ -582,7 +626,7 @@ interface Ui {
   tab: Tab;
 }
 
-function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPrivateState; lobby: PhoneGameProps['lobby']; act(a: ElAction): void }) {
+function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: ElPrivateState; lobby: PhoneGameProps['lobby']; vip: boolean; act(a: ElAction): void }) {
   const t = useT(STRINGS);
   const names = seatNames(state, lobby);
   const seat = priv.seat;
@@ -787,6 +831,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       <HandRow hand={priv.hand} kinds={cardKinds(state.settings)} />
       {panel}
       {priv.save && <SaveBackup save={priv.save} />}
+      {vip && <TvSound state={state} act={act} collapsible />}
     </div>
   );
 }
@@ -862,5 +907,5 @@ export default function EverlandsPhone({ state, privateState, lobby, me, sendAct
     );
   }
 
-  return <Game state={state} priv={privateState} lobby={lobby} act={act} />;
+  return <Game state={state} priv={privateState} lobby={lobby} vip={me.isVip} act={act} />;
 }

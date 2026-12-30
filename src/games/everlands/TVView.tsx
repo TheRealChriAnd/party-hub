@@ -1,11 +1,12 @@
 import { ArrowLeftRight, Route, Sparkles, Swords, TreePalm, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../core/i18n';
-import { playSound } from '../../core/sound';
+import { audio, playSound } from '../../core/sound';
 import { PlayerChip } from '../../core/ui';
 import type { TVGameProps } from '../types';
 import { Board, type BoardProps } from './Board';
 import { FEATURES } from './features';
+import { Soundscape } from './music';
 import { RESOURCE_COLORS, ResourceIcon } from './icons';
 import { CARDS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, tileGives, type Card, type ElPublicState, type Hand, type LogEntry } from './rules';
 import { Cards, Die, promptFor, seatNames, useLater } from './shared';
@@ -630,6 +631,27 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   );
 }
 
+/** Music, sea and birds on the TV; the arrangement grows as the leader nears the target. */
+function useSoundscape(state: ElPublicState) {
+  const scape = useRef<Soundscape | null>(null);
+  useEffect(() => {
+    const c = audio();
+    if (!c) return;
+    const s = new Soundscape(c).start();
+    scape.current = s;
+    return () => {
+      s.stop();
+      scape.current = null;
+    };
+  }, []);
+  const { music, ambience } = state.sound;
+  useEffect(() => scape.current?.setLevels({ music, ambience }), [music, ambience]);
+  const lead = state.phase === 'setup' ? 0 : Math.max(0, ...state.seats.map((s) => s.vp)) / state.settings.targetVp;
+  const era = lead < 0.4 ? 0 : lead < 0.6 ? 1 : lead < 0.8 ? 2 : 3;
+  useEffect(() => scape.current?.setEra(era), [era]);
+}
+
 export default function EverlandsTV(props: TVGameProps<ElPublicState>) {
+  useSoundscape(props.state);
   return props.state.phase === 'setup' ? <Setup {...props} /> : <Game {...props} />;
 }

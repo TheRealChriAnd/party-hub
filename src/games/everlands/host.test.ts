@@ -115,6 +115,16 @@ describe('map generation', () => {
 });
 
 describe('Everlands host', () => {
+  it('lets only the VIP set the TV volume, within 0–4, during the game too', () => {
+    const g = setup(3);
+    begin(g);
+    g.host.handleAction('p1', { type: 'SET_SOUND', music: 0 });
+    g.host.handleAction('p0', { type: 'SET_SOUND', ambience: 9 });
+    expect(g.pub().sound).toEqual({ music: 2, ambience: 2 });
+    g.host.handleAction('p0', { type: 'SET_SOUND', music: 0, ambience: 4 });
+    expect(g.pub().sound).toEqual({ music: 0, ambience: 4 });
+  });
+
   it('places villages only, in snake order, and pays out for the second village', () => {
     const g = setup(3);
     begin(g);

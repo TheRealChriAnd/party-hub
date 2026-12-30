@@ -23,6 +23,7 @@ const en = {
   // Phone
   tagline: 'Play on the TV – your phone is the controller.',
   castConnected: 'Casting to the TV',
+  castSecondHint: "Playing remotely? Enter your friend's room code: this TV then shows their game as a second screen.",
   castConnecting: 'Connecting to the TV…',
   cast: 'Cast to TV',
   castNoReceiver: 'No Chromecast could start Party Hub. Check that the phone and TV are on the same Wi-Fi.',
@@ -98,6 +99,7 @@ const sv: typeof en = {
   reload: 'Ladda om',
   tagline: 'Spela på TV:n – mobilen är din handkontroll.',
   castConnected: 'Castar till TV:n',
+  castSecondHint: 'Spelar ni på distans? Skriv in din väns rumskod så visar den här TV:n deras spel som andraskärm.',
   castConnecting: 'Ansluter till TV:n…',
   cast: 'Casta till TV',
   castNoReceiver: 'Ingen Chromecast kunde starta Party Hub. Kolla att mobilen och TV:n är på samma wifi.',

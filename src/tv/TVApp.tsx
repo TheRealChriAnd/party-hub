@@ -9,7 +9,7 @@ import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
 import { GAMES, getGame } from '../games/registry';
 import { normalizeRoomCode } from '../core/ids';
 import { errorText, GameClient, type ClientError } from '../phone/client';
-import { announceRoomCode, isCastReceiver, startCastReceiver } from './castReceiver';
+import { announceRoomCode, isCastReceiver, onWatchRequest, startCastReceiver } from './castReceiver';
 import type { EngineSnapshot, HostEngine } from './engine';
 import { startHost } from './hostNet';
 
@@ -21,20 +21,28 @@ function initialLang(): Lang {
 
 /** `/tv/?watch=CODE` mirrors an existing room (second TV) instead of hosting a new one. */
 export function TVApp() {
-  const [watch] = useState(() => new URLSearchParams(location.search).get('watch'));
-  return watch === null ? <HostTV /> : <SecondTV initialCode={watch} />;
+  const [watch, setWatch] = useState(() => new URLSearchParams(location.search).get('watch'));
+  const [receiver] = useState(isCastReceiver);
+  useEffect(() => {
+    if (receiver) startCastReceiver().catch((err) => console.error('Cast receiver failed', err));
+  }, [receiver]);
+  return watch === null ? <HostTV receiver={receiver} onWatch={setWatch} /> : <SecondTV key={watch} initialCode={watch} receiver={receiver} />;
 }
 
-function HostTV() {
+function HostTV({ receiver, onWatch }: { receiver: boolean; onWatch(code: string): void }) {
   const [lang] = useState(initialLang);
   const [engine, setEngine] = useState<HostEngine | null>(null);
   const [failed, setFailed] = useState(false);
-  const [receiver] = useState(isCastReceiver);
+
+  // A phone casting to this TV joined another room: mirror that one, unless someone already joined ours.
+  useEffect(() => onWatchRequest((raw) => {
+    const code = normalizeRoomCode(raw);
+    if (code.length !== 4 || code === engine?.roomCode) return;
+    if (engine && engine.getSnapshot().lobby.players.length > 0) return;
+    onWatch(code);
+  }), [engine, onWatch]);
 
   useEffect(() => {
-    if (receiver) {
-      startCastReceiver().catch((err) => console.error('Cast receiver failed', err));
-    }
     return startHost(
       lang,
       (e) => {
@@ -43,7 +51,7 @@ function HostTV() {
       },
       () => setFailed(true),
     );
-  }, [receiver, lang]);
+  }, [lang]);
 
   if (!engine) {
     return (
@@ -100,7 +108,7 @@ function HostRoom({ engine, receiver }: { engine: HostEngine; receiver: boolean 
   return <Room {...snapshot} tvNow={Date.now} receiver={receiver} />;
 }
 
-function SecondTV({ initialCode }: { initialCode: string }) {
+function SecondTV({ initialCode, receiver }: { initialCode: string; receiver: boolean }) {
   const [client] = useState(() => new GameClient(true));
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [lang] = useState(initialLang);
@@ -115,6 +123,11 @@ function SecondTV({ initialCode }: { initialCode: string }) {
 
   const { lobby } = state;
   const live = lobby && (state.status === 'connected' || state.status === 'reconnecting');
+  const watching = live ? lobby.roomCode : null;
+  useEffect(() => {
+    // Tell the casting phone which room this TV now shows.
+    if (receiver && watching) announceRoomCode(watching);
+  }, [receiver, watching]);
   if (live) {
     const gameModule = getGame(lobby.activeGameId);
     return (

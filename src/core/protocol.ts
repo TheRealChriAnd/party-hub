@@ -78,4 +78,6 @@ export type TvToPhone =
 /** Messages on the Cast channel (phone that started casting ↔ Chromecast). */
 export type CastMessage =
   | { type: 'GET_ROOM' }
-  | { type: 'ROOM'; roomCode: string };
+  | { type: 'ROOM'; roomCode: string }
+  /** Phone → Chromecast: become a second screen for this room (if nobody has joined the TV's own room). */
+  | { type: 'WATCH'; roomCode: string };

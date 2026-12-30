@@ -4,6 +4,15 @@ const RECEIVER_SDK = 'https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast
 
 let context: any = null;
 let roomCode: string | null = null;
+let watchHandler: ((code: string) => void) | null = null;
+
+/** Called when a casting phone asks this TV to mirror another room. Returns an unsubscribe function. */
+export function onWatchRequest(handler: (code: string) => void): () => void {
+  watchHandler = handler;
+  return () => {
+    if (watchHandler === handler) watchHandler = null;
+  };
+}
 
 /** True on a real Chromecast, or when the receiver URL has ?receiver (as registered in the Cast console). */
 export function isCastReceiver(): boolean {
@@ -40,6 +49,7 @@ export async function startCastReceiver(): Promise<void> {
 
   context.addCustomMessageListener(CAST_NAMESPACE, (event: { senderId: string; data?: Partial<CastMessage> }) => {
     if (event.data?.type === 'GET_ROOM') sendRoom(event.senderId);
+    if (event.data?.type === 'WATCH' && typeof event.data.roomCode === 'string') watchHandler?.(event.data.roomCode);
   });
   context.addEventListener(fw.system.EventType.SENDER_CONNECTED, (event: any) => sendRoom(event.senderId));
 

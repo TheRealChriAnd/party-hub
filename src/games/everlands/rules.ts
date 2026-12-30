@@ -167,6 +167,8 @@ export interface ElPublicState {
   army: number | null;
   /** Seat that befriended the bandit (until it is moved). */
   friend: number | null;
+  /** TV music and nature-sound volume, 0 (off) to 4. A room preference, not saved with the game. */
+  sound: { music: number; ambience: number };
   bank: Hand;
   devLeft: number;
   log: LogEntry[];
@@ -219,6 +221,7 @@ export interface ElPrivateState {
 export type ElAction =
   | { type: 'SET_TARGET'; targetVp: number }
   | { type: 'SET_FEATURE'; id: string; on: boolean }
+  | { type: 'SET_SOUND'; music?: number; ambience?: number }
   | { type: 'NEW_MAP' }
   | { type: 'BEGIN' }
   | { type: 'PLACE_SETTLEMENT'; v: number }

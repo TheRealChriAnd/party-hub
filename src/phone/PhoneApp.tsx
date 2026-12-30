@@ -8,7 +8,7 @@ import { STRINGS } from '../core/strings';
 import { ErrorBoundary, Logo, PlayerChip } from '../core/ui';
 import { GAMES, getGame } from '../games/registry';
 import { errorText, GameClient, LAST_ROOM_KEY, loadSession } from './client';
-import { getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
+import { castWatch, getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
 import { requestLocalNetworkAccess } from './localNetwork';
 import { canFullscreen, canInstall, enterFullscreen, installApp, isFullscreen, subscribeDisplay, toggleFullscreen } from './fullscreen';
@@ -147,6 +147,8 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
     keepScreenOn(); // inside the tap, so the video fallback is allowed to start
     enterFullscreen(); // also needs the tap
     client.join(room, clean);
+    // Casting to a TV with its own (empty) room and joining a friend's code: that TV becomes a second screen.
+    castWatch(room);
     // Runs alongside the join; once allowed, reconnect at once instead of waiting for the failed attempt to time out.
     void requestLocalNetworkAccess(() => setAskingLna(true)).then((result) => {
       setAskingLna(false);
@@ -199,6 +201,7 @@ function JoinScreen({ onPickLang }: { onPickLang: (l: Lang) => void }) {
             {cast.state === 'connected' ? <Check className="size-5 text-good" /> : cast.state === 'connecting' ? <LoaderCircle className="size-5 animate-spin" /> : <Cast className="size-5" />}
             {cast.state === 'connected' ? t.castConnected : cast.state === 'connecting' ? t.castConnecting : t.cast}
           </button>
+          {cast.state === 'connected' && <p className="text-center text-sm leading-relaxed text-white/50">{t.castSecondHint}</p>}
           {cast.error && <Alert>{cast.error === 'no-receiver' ? t.castNoReceiver : t.castFailed}</Alert>}
         </div>
       )}

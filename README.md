@@ -126,6 +126,10 @@ src/games/<game-id>/  One folder per game (plugin)
   never gets private data. Friends somewhere else watch it (for example on a call or on their
   own TV) and join with their phones as usual, using the room code or the QR code it shows.
   Up to 8 extra screens are allowed, and the main TV's lobby shows how many are connected.
+  - **Casting a second screen from a phone (Android/Chrome):** tap *Cast to TV* and pick your own
+    TV. It shows a new, empty room. Then type the *host's* room code and your name and join. The
+    phone sends `WATCH` over the cast channel, and the Chromecast becomes a second screen for that
+    room. It switches only if nobody has joined its own room yet.
   Everything is peer-to-peer over the free public STUN servers. On very strict networks (some
   corporate or mobile networks) the link can fail, and only a paid TURN relay would fix that.
 
@@ -192,6 +196,11 @@ src/games/<game-id>/  One folder per game (plugin)
   browser moves textures instead of repainting thousands of shapes. Only some trees, plants and sheep move, and these small motions pause on the TV
   while cards fly or an overlay (dice, trade, medal) shows. Unchanged layers are never re-drawn, the board sits on a sea-coloured
   backdrop (so a layer a weak GPU drops for a frame shows sea, not black), and on a Chromecast only one wave and one cloud layer move.
+- **Soundscape** (`music.ts`): calm, modal music in the spirit of strategy-game scores (string pad, harp, flute,
+  bass, then frame drums and horn as the leader nears the target), with quiet gaps between pieces, plus sea swells and birds.
+  Everything is generated in the browser: each music piece and a seamless sea loop are rendered ahead of time in an
+  `OfflineAudioContext` at 22 kHz, so live playback is just one buffer per layer. Only short bird calls are made live.
+  The VIP sets the TV's music and sea/bird volume (off, 1–4) from the phone. Second screens play the same soundscape.
 - Hands are private: other phones and the TV only see how many cards each player has.
 - **Save & resume:** at the start of every turn the TV sends a save of the whole game to the VIP's
   phone, which keeps it in the browser (localStorage). Nothing is stored online. If the TV crashes or
