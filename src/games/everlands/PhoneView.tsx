@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, Dices, Eye, Hammer, History, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Shuffle, Trash2, Trophy, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Dices, Download, Eye, FolderOpen, Hammer, History, Layers, Map as MapIcon, Minus, Plus, RotateCcw, Sailboat, Share2, Shuffle, Trash2, Trophy, X } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { PlayerInfo } from '../../core/protocol';
 import { playSound, unlockAudio } from '../../core/sound';
@@ -14,6 +14,7 @@ import {
 } from './rules';
 import { PanZoom } from './PanZoom';
 import { SAVE_KEY } from './save';
+import { canShareSave, downloadSave, importSave, shareSave } from './saveFile';
 import { Cards, Dice, promptFor, seatNames, useLater } from './shared';
 import { STRINGS } from './strings';
 
@@ -111,36 +112,108 @@ function readSave(): ElSave | null {
   }
 }
 
+function SaveFileButtons({ save }: { save: ElSave }) {
+  const t = useT(STRINGS);
+  const [share] = useState(canShareSave);
+  return (
+    <div className="flex gap-2">
+      <button className="btn btn-secondary flex-1 py-3" onClick={() => downloadSave(save)}>
+        <Download className="size-4" /> {t.downloadSave}
+      </button>
+      {share && (
+        <button className="btn btn-secondary flex-1 py-3" onClick={() => void shareSave(save)}>
+          <Share2 className="size-4" /> {t.shareSave}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Lets the VIP keep a copy of the game outside the browser (backup, or to continue on another phone). */
+function SaveBackup({ save }: { save: ElSave }) {
+  const t = useT(STRINGS);
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button className="btn mx-auto px-3 py-2 text-sm text-white/45" onClick={() => setOpen(true)}>
+        <Download className="size-4" /> {t.saveBackup}
+      </button>
+    );
+  }
+  return (
+    <Section title={t.saveBackup}>
+      <div className="text-sm text-white/50">{t.saveBackupHelp}</div>
+      <SaveFileButtons save={save} />
+      <button className="btn py-2 text-sm text-white/45" onClick={() => setOpen(false)}>{t.cancel}</button>
+    </Section>
+  );
+}
+
 function SavedGame({ lang, act }: { lang: string; act(a: ElAction): void }) {
   const t = useT(STRINGS);
   const [save, setSave] = useState(readSave);
-  if (!save) return null;
-  const when = new Date(save.savedAt).toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  const [bad, setBad] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const open = async (file: File | undefined) => {
+    if (!file) return;
+    const loaded = await importSave(file);
+    setBad(!loaded);
+    if (!loaded) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(loaded));
+    } catch {
+      // Still usable for this session.
+    }
+    setSave(loaded);
+  };
+
+  const when = save && new Date(save.savedAt).toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <Section title={t.savedGame}>
-      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-        {save.seats.map((s, i) => (
-          <span key={i} className={`inline-flex items-center gap-1.5 text-sm ${s.gone ? 'text-white/35 line-through' : ''}`}>
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: s.color }} />
-            {s.name}
-          </span>
-        ))}
-      </div>
-      <div className="text-sm text-white/50">{t.savedInfo(save.turn, when)}</div>
-      <div className="flex gap-2">
-        <button
-          className="btn btn-secondary px-4 py-3"
-          onClick={() => {
-            localStorage.removeItem(SAVE_KEY);
-            setSave(null);
-          }}
-        >
-          <Trash2 className="size-4" /> {t.deleteSave}
-        </button>
-        <button className="btn btn-primary flex-1 py-3" onClick={() => act({ type: 'LOAD', save })}>
-          <History className="size-4" /> {t.resume}
-        </button>
-      </div>
+      {save && (
+        <>
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+            {save.seats.map((s, i) => (
+              <span key={i} className={`inline-flex items-center gap-1.5 text-sm ${s.gone ? 'text-white/35 line-through' : ''}`}>
+                <span className="size-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+                {s.name}
+              </span>
+            ))}
+          </div>
+          <div className="text-sm text-white/50">{t.savedInfo(save.turn, when!)}</div>
+          <div className="flex gap-2">
+            <button
+              className="btn btn-secondary px-4 py-3"
+              onClick={() => {
+                localStorage.removeItem(SAVE_KEY);
+                setSave(null);
+              }}
+            >
+              <Trash2 className="size-4" /> {t.deleteSave}
+            </button>
+            <button className="btn btn-primary flex-1 py-3" onClick={() => act({ type: 'LOAD', save })}>
+              <History className="size-4" /> {t.resume}
+            </button>
+          </div>
+          <SaveFileButtons save={save} />
+        </>
+      )}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        data-testid="save-file"
+        onChange={(e) => {
+          void open(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <button className={`btn py-3 ${save ? 'text-sm text-white/60' : 'btn-secondary'}`} onClick={() => fileInput.current?.click()}>
+        <FolderOpen className="size-4" /> {t.openSaveFile}
+      </button>
+      {bad && <div className="animate-enter text-center text-sm text-rose-300">{t.badSaveFile}</div>}
     </Section>
   );
 }
@@ -713,6 +786,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
       {confirm}
       <HandRow hand={priv.hand} kinds={cardKinds(state.settings)} />
       {panel}
+      {priv.save && <SaveBackup save={priv.save} />}
     </div>
   );
 }

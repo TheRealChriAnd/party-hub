@@ -184,6 +184,10 @@ src/games/<game-id>/  One folder per game (plugin)
   you stop for the night, the VIP opens Everlands again and taps **Resume** in setup. Each player then
   taps their old colour on their phone, and the game continues with that turn's roll. The VIP can
   continue without players who don't come back; their seats are skipped. Winning deletes the save.
+- **Save files:** during the game the VIP can tap **Save backup** at the bottom of the phone screen
+  to download the save as a `.json` file, or share it (e.g. to a friend or Drive) on phones that
+  support it. In setup, **Open save file** on any phone loads such a file so it can be resumed there,
+  even if the browser data was cleared. The file is checked on the phone and again on the TV.
 - **Extra rules:** optional rules are listed in src/games/everlands/features.ts. Each one is
   added in its own commit and can be switched on/off by the VIP before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
