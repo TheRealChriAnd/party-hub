@@ -253,6 +253,8 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
   const t = useT(STRINGS);
   const vip = lobby.players.find((p) => p.isVip);
   const connected = lobby.players.filter((p) => p.connected);
+  // Three or more games: compact rows so the list fits the screen.
+  const compact = GAMES.length > 2;
 
   return (
     <div className="flex h-full gap-10 p-12">
@@ -277,36 +279,48 @@ function Lobby({ lobby }: Pick<EngineSnapshot, 'lobby'>) {
         </div>
       </aside>
 
-      <main className="flex flex-1 flex-col gap-10">
+      <main className="flex min-w-0 flex-1 flex-col gap-8">
         <header className="animate-enter"><Logo className="text-3xl" /></header>
 
         <section className="animate-enter" style={{ animationDelay: '100ms' }}>
           <h2 className="eyebrow mb-4 text-base">{t.chooseGame}</h2>
-          <div className="grid grid-cols-2 gap-5">
+          <div className={`grid gap-5 ${compact ? 'grid-cols-1 gap-3' : 'grid-cols-2'}`}>
             {GAMES.map((g) => {
               const selected = g.id === lobby.selectedGameId;
               const Icon = g.icon;
+              const info = (
+                <>
+                  <div className={`flex items-baseline gap-4 font-semibold tracking-tight ${compact ? 'text-2xl' : 'text-3xl'}`}>
+                    {g.text[lobby.lang].title}
+                    {compact && <span className="flex items-center gap-1.5 text-sm font-normal tracking-normal text-white/40"><Users className="size-4" /> {t.playerRange(g.minPlayers, g.maxPlayers)}</span>}
+                  </div>
+                  <div className={`leading-snug text-white/55 ${compact ? 'line-clamp-1 text-base' : 'text-lg'}`}>{g.text[lobby.lang].description}</div>
+                  {!compact && (
+                    <div className="flex items-center gap-2 text-base text-white/40">
+                      <Users className="size-5" /> {t.playerRange(g.minPlayers, g.maxPlayers)}
+                    </div>
+                  )}
+                </>
+              );
               return (
                 <div
                   key={g.id}
-                  className={`flex flex-col gap-3 rounded-[1.75rem] border p-7 transition-all duration-500 ${
+                  className={`flex rounded-[1.75rem] border transition-all duration-500 ${compact ? 'items-center gap-5 px-6 py-3.5' : 'flex-col gap-3 p-7'} ${
                     selected ? 'border-accent/50 bg-accent/[0.07] shadow-[0_30px_80px_-40px_rgb(251_191_36/0.5)]' : 'border-white/[0.08] bg-white/[0.03]'
                   }`}
                 >
-                  <span className={`grid size-16 place-items-center rounded-2xl transition-colors duration-500 ${selected ? 'bg-accent text-ink' : 'bg-white/[0.06]'}`}>
+                  <span className={`grid size-16 shrink-0 place-items-center rounded-2xl transition-colors duration-500 ${selected ? 'bg-accent text-ink' : 'bg-white/[0.06]'}`}>
                     <Icon className="size-8" strokeWidth={1.75} />
                   </span>
-                  <div className="text-3xl font-semibold tracking-tight">{g.text[lobby.lang].title}</div>
-                  <div className="text-lg leading-snug text-white/55">{g.text[lobby.lang].description}</div>
-                  <div className="flex items-center gap-2 text-base text-white/40">
-                    <Users className="size-5" /> {t.playerRange(g.minPlayers, g.maxPlayers)}
-                  </div>
+                  {compact ? <div className="flex min-w-0 flex-col gap-1">{info}</div> : info}
                 </div>
               );
             })}
-            <div className="grid place-items-center rounded-[1.75rem] border border-dashed border-white/10 p-7 text-xl text-white/30">
-              {t.moreGames}
-            </div>
+            {!compact && (
+              <div className="grid place-items-center rounded-[1.75rem] border border-dashed border-white/10 p-7 text-xl text-white/30">
+                {t.moreGames}
+              </div>
+            )}
           </div>
         </section>
 

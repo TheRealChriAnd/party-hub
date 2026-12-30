@@ -19,6 +19,7 @@ and the TV, every phone and the word list follow it.
 | --- | --- | --- |
 | 🗣️ **Word Rush** (*Ordjakten*) | 2–16 | Teams race the clock: describe the secret word to your teammates without saying it. |
 | 🏝️ **Everlands** | 3–6 | Settle islands, trade resources and sail to new shores. A trading and building game for 3–6 players. |
+| 🃏 **Cheeky Cards** (*Fräckt & Fyndigt*) | 3–16 | Fill in the blank with the funniest card from your hand. A judge (or everyone) picks the winner. |
 
 ## Run locally
 
@@ -247,8 +248,20 @@ src/games/<game-id>/  One folder per game (plugin)
     keeps from a roll goes to you instead. The bandit wears your colour and a heart on the
     board. Moving the pirate doesn't end the friendship.
 
-## Security & privacy
+### Cheeky Cards rules
 
+- Each round shows a question card with one or two blanks. Everyone has 8 answer cards and
+  plays the one (or two, for *Pick 2*) that make the funniest sentence.
+- **Judging** (chosen by the VIP): a **rotating judge** reveals the cards one by one and picks
+  the winner, or **everyone votes** (you can't vote for your own card, and ties all score).
+- **Blank cards:** write your own answer on the phone.
+- **Swap:** trade your whole hand for new cards. It costs 1 point.
+- **18+ deck:** off by default. The VIP can add it in the setup.
+- The first player to reach the target score wins.
+- The decks are in `src/games/cheeky-cards/cards.en.ts` and `cards.sv.ts`. Family deck:
+  60 questions and 240 answers. 18+ deck: 40 questions and 160 answers.
+
+## Security & privacy
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
 meant for casual play; the VIP can kick unwanted players. Peers in a room can see each
 other's IP addresses (normal for WebRTC). No data is stored on any server.
