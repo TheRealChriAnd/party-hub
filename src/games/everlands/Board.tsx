@@ -936,7 +936,9 @@ function BoardImpl({
     const from = vertexPos[corner];
     const [cx, cy] = sea !== undefined ? centers[sea] : edgeMid(hb.edge);
     const sign: Pt = [from[0] + (cx - from[0]) * 0.72, from[1] + (cy - from[1]) * 0.72];
-    return <HarborPier key={`h${hb.edge}`} from={from} to={sign} type={hb.type} />;
+    const pier = <HarborPier key={`h${hb.edge}`} from={from} to={sign} type={hb.type} />;
+    // Closed while the pirate sits on its water.
+    return sea !== undefined && sea === state.pirate ? <g key={`h${hb.edge}`} opacity="0.4" style={{ filter: 'grayscale(1)' }}>{pier}</g> : pier;
   });
 
   const roads: ReactNode[] = [];
@@ -954,7 +956,11 @@ function BoardImpl({
   const houses = Object.entries(state.buildings)
     .map(([key, b]) => ({ v: Number(key), b }))
     .sort((a, b) => vertexPos[a.v][1] - vertexPos[b.v][1])
-    .map(({ v, b }) => <House key={`b${v}-${b.city}-${!!b.metro}`} x={vertexPos[v][0]} y={vertexPos[v][1]} color={color(b.seat)} city={b.city} metro={b.metro} />);
+    .map(({ v, b }) => (
+      <g key={`b${v}-${b.city}-${!!b.metro}`} data-vertex={v}>
+        <House x={vertexPos[v][0]} y={vertexPos[v][1]} color={color(b.seat)} city={b.city} metro={b.metro} />
+      </g>
+    ));
 
   const producing = rolled ? tiles.flatMap((t, h) => (t.number === rolled.sum && h !== state.robber ? [h] : [])) : [];
   const [rx, ry] = centers[state.robber] ?? [0, 0];
@@ -1016,8 +1022,8 @@ function BoardImpl({
       {roads}
       {boats.sort((a, b) => a.y - b.y).map((b) => b.node)}
       {houses}
-      {state.robber >= 0 && <Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} />}
-      {state.pirate >= 0 && <Pirate x={px} y={py + 1.2} />}
+      {state.robber >= 0 && <g data-robber=""><Bandit x={rx - (tiles[state.robber]?.number != null ? 4 : 0)} y={ry + 1} /></g>}
+      {state.pirate >= 0 && <g data-pirate=""><Pirate x={px} y={py + 1.2} /></g>}
       {lifting?.hexes.map((h) => {
         const t = tiles[h];
         const [cx, cy] = proj.p(2 * t.q + t.r, 3 * t.r, proj.land);

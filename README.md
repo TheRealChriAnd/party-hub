@@ -158,7 +158,8 @@ src/games/<game-id>/  One folder per game (plugin)
 - Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
   sea, the last ship of an open route can be moved, and roads and ships connect anywhere; there is
   no limit on how many you build), villages, cities, development cards, bandit and pirate (the pirate
-  steals from villages and cities on its coast as well as from ships beside it), longest route
+  steals from villages and cities on its coast as well as from ships beside it, and a harbor whose
+  water it sits on can't be used), longest route
   (roads + ships), largest army, and wildlands (a patchwork tile of every terrain: pick any resource).
 - The start is villages only: each player places 2 villages in snake order (no starting roads), and
   the second village pays out its neighbouring resources.
@@ -166,14 +167,15 @@ src/games/<game-id>/  One folder per game (plugin)
   corners). Any two villages are therefore an even number of roads/ships apart, and each harbor has
   exactly one usable corner, where its pier starts.
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
-  30 for 5–6) plus smaller outer islands, with harbors on the coast. The VIP can reroll it in setup.
+  30 for 5–6) plus plenty of smaller outer islands (24 tiles in 6 groups for 3–4 players, 34 in 9
+  for 5–6), with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
 - The TV shows a fullscreen tilted board. The board is sized to fill a 16:9 screen (12×10 hexes
   for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable land or sea (and fogged
   with Fog of war). Around it is a ring of sea tiles cut by the screen edge. They are never fogged and
   still give fish, but only their corners and sides that touch a whole tile can be built on.
   The board is alive: waves roll, fish swim, fog clouds drift, sheep wander and graze, trees, grass and wheat sway, ships rock and chimneys smoke. Dice rolls appear as a big overlay, the producing tiles
-  light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog or while scouting. Trades show both names with the cards flying between them, moving the bandit or pirate plays a warning sound, and the longest route, largest army and new islands are announced with a medal and a fanfare. New buildings land
+  light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog, while scouting or picked from wildlands. Cards the bandit or pirate keeps head for their owners, then turn back into the thief with a mocking laugh (which also plays when a player is robbed). New victory points fly in afterwards as golden trophies, and a bought development card flips out of the deck to its buyer. Trades show both names with the cards flying between them, moving the bandit or pirate plays a warning sound, and the longest route, largest army and new islands are announced with a medal and a fanfare. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It eases in on the spots you can pick but can still be panned and zoomed out, and nothing is placed until you tap the confirm button.
 - Hands are private: other phones and the TV only see how many cards each player has.

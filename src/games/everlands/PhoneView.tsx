@@ -623,7 +623,7 @@ function Game({ state, priv, lobby, act }: { state: ElPublicState; priv: ElPriva
     const count = Math.min(pendingMine ?? 0, handTotal(state.bank));
     panel = pendingMine
       ? <Picker key={`g${state.dice?.seq}`} title={t.goldTitle(count)} count={count} limit={state.bank} onDone={(h) => act({ type: 'PICK_GOLD', hand: h })} />
-      : <Waiting text={t.promptGold} />;
+      : <Waiting text={promptFor(state, t, names)} />;
   } else if (state.placement?.auto) {
     panel = null;
   } else if (!myTurn) {

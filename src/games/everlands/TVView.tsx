@@ -1,10 +1,10 @@
-import { ArrowLeftRight, Route, Swords, TreePalm, Trophy } from 'lucide-react';
+import { ArrowLeftRight, Route, Sparkles, Swords, TreePalm, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../core/i18n';
 import { playSound } from '../../core/sound';
 import { PlayerChip } from '../../core/ui';
 import type { TVGameProps } from '../types';
-import { Board, hexScreenPos, type BoardProps } from './Board';
+import { Board, type BoardProps } from './Board';
 import { FEATURES } from './features';
 import { RESOURCE_COLORS, ResourceIcon } from './icons';
 import { CARDS, MAX_PLAYERS, MIN_PLAYERS, RESOURCES, TERRAIN_RESOURCE, geometryFor, handTotal, tileGives, type Card, type ElPublicState, type Hand, type LogEntry } from './rules';
@@ -19,8 +19,36 @@ const centre = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2] as c
 const flyAt = (x: number, y: number, s: number) => `translate(calc(-50% + ${x.toFixed(0)}px), calc(-50% + ${y.toFixed(0)}px)) scale(${s})`;
 
 type Fx = NonNullable<BoardProps['fx']>;
-interface Flight { id: number; hex: number; seat: number; resource: Card; delay: number }
-interface Payout { seq: number; gains: Record<number, number>; landed: Record<number, number> }
+/** A resource card, a victory point star or a face-down development card. */
+type FlightLook = { kind: 'card'; resource: Card } | { kind: 'vp' } | { kind: 'dev' };
+interface Flight {
+  id: number;
+  seat: number;
+  delay: number;
+  /** CSS selector of where it starts, or 'centre' of the screen. */
+  from: string;
+  look: FlightLook;
+  /** Bandit/pirate selector: the card heads for the player, then turns back into it. */
+  thief?: string;
+}
+/** Seats lighting up while things fly to them; `vp` payouts count stars instead of cards. */
+interface Payout { seq: number; gains: Record<number, number>; landed: Record<number, number>; vp?: boolean }
+
+const hexSel = (h: number) => `[data-hex="${h}"]`;
+const cardLook = (resource: Card): FlightLook => ({ kind: 'card', resource });
+const THIEF_MS = 2000;
+const VP_MS = 1500;
+
+function screenPos(sel: string): { x: number; y: number } | null {
+  if (sel === 'centre') return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const [x, y] = centre(el.getBoundingClientRect());
+  return { x, y };
+}
+
+/** Delay each flight a little after the previous one, starting at `start`. */
+const stagger = (list: Flight[], start = 0, gap = 120) => list.map((f, i) => ({ ...f, delay: start + i * gap }));
 
 let flightIds = 0;
 
@@ -42,45 +70,106 @@ function planFlights(state: ElPublicState, gains: Record<number, Partial<Hand>>,
           : [],
       );
       if (!sources.length) continue;
-      for (let i = 0; i < count; i++) flights.push({ id: ++flightIds, hex: sources[i % sources.length], seat, resource, delay: 0 });
+      for (let i = 0; i < count; i++) flights.push({ id: ++flightIds, from: hexSel(sources[i % sources.length]), seat, look: cardLook(resource), delay: 0 });
     }
   }
-  return flights.map((f, i) => ({ ...f, delay: i * 120 }));
+  return stagger(flights);
+}
+
+/** Every card in `hand`, flying from one of `hexes` (round robin) to `seat`. */
+function cardsFrom(hexes: number[], seat: number, hand: Partial<Hand>, extra: Partial<Flight> = {}): Flight[] {
+  if (!hexes.length) return [];
+  return CARDS.flatMap((resource) =>
+    Array.from({ length: hand[resource] ?? 0 }, (_, i) => ({ id: ++flightIds, from: hexSel(hexes[i % hexes.length]), seat, look: cardLook(resource), delay: 0, ...extra })),
+  );
+}
+
+const spin = (x: number, y: number, s: number, deg: number) => `${flyAt(x, y, s)} rotateY(${deg}deg)`;
+const turn = (x: number, y: number, s: number, deg: number) => `${flyAt(x, y, s)} rotate(${deg}deg)`;
+
+function flightFrames(look: FlightLook, dx: number, dy: number, thief: { x: number; y: number } | null): [Keyframe[], number] {
+  if (thief) {
+    // Off towards the owner, a nervous wobble, then whisked back into the bandit/pirate.
+    return [[
+      { transform: turn(0, 0, 0.3, 0), opacity: 0 },
+      { transform: turn(0, -50, 1.25, 0), opacity: 1, offset: 0.14 },
+      { transform: turn(dx * 0.3, dy * 0.3 - 70, 1.05, 0), opacity: 1, offset: 0.4 },
+      { transform: turn(dx * 0.32, dy * 0.32 - 74, 1.05, -16), opacity: 1, offset: 0.48 },
+      { transform: turn(dx * 0.31, dy * 0.31 - 70, 1.05, 14), opacity: 1, offset: 0.55 },
+      { transform: turn(dx * 0.31, dy * 0.31 - 70, 1, 0), opacity: 1, offset: 0.6 },
+      { transform: turn(thief.x, thief.y - 10, 0.15, 340), opacity: 0.3 },
+    ], THIEF_MS];
+  }
+  if (look.kind === 'vp') {
+    return [[
+      { transform: flyAt(0, 0, 0.2), opacity: 0 },
+      { transform: flyAt(0, -70, 1.6), opacity: 1, offset: 0.3 },
+      { transform: flyAt(0, -80, 1.4), opacity: 1, offset: 0.42 },
+      { transform: flyAt(dx * 0.5, dy * 0.5 - 90, 1.1), opacity: 1, offset: 0.72 },
+      { transform: flyAt(dx, dy, 0.5), opacity: 0.8 },
+    ], VP_MS];
+  }
+  if (look.kind === 'dev') {
+    // Drawn from the deck in the middle: grows while flipping twice, then heads to the buyer.
+    return [[
+      { transform: spin(0, 120, 0.3, 0), opacity: 0 },
+      { transform: spin(0, 0, 1.9, 360), opacity: 1, offset: 0.3 },
+      { transform: spin(0, -10, 1.9, 360), opacity: 1, offset: 0.55 },
+      { transform: spin(dx * 0.5, dy * 0.5 - 60, 1.2, 540), opacity: 1, offset: 0.8 },
+      { transform: spin(dx, dy, 0.4, 720), opacity: 0.8 },
+    ], 2300];
+  }
+  return [[
+    { transform: flyAt(0, 0, 0.3), opacity: 0 },
+    { transform: flyAt(0, -50, 1.3), opacity: 1, offset: 0.22 },
+    { transform: flyAt(dx * 0.45, dy * 0.45 - 70, 1.05), opacity: 1, offset: 0.6 },
+    { transform: flyAt(dx, dy, 0.45), opacity: 0.7 },
+  ], FLIGHT_MS];
 }
 
 function FlyingCard({ flight, onLand }: { flight: Flight; onLand(f: Flight): void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    const from = hexScreenPos(document, flight.hex);
+    const from = screenPos(flight.from);
     const chip = document.querySelector(`[data-seat-chip="${flight.seat}"]`)?.getBoundingClientRect();
-    if (!el || !from || !chip) {
+    const thief = flight.thief ? screenPos(flight.thief) : null;
+    if (!el || !from || (flight.thief ? !thief : !chip)) {
       onLand(flight);
       return;
     }
-    const dx = chip.left + chip.width / 2 - from.x;
-    const dy = chip.top + chip.height / 2 - from.y;
+    // A stolen card without the names on screen just heads upwards before turning back.
+    const [cx, cy] = chip ? centre(chip) : [from.x, from.y - 320];
     el.style.left = `${from.x}px`;
     el.style.top = `${from.y}px`;
-    const anim = el.animate(
-      [
-        { transform: flyAt(0, 0, 0.3), opacity: 0 },
-        { transform: flyAt(0, -50, 1.3), opacity: 1, offset: 0.22 },
-        { transform: flyAt(dx * 0.45, dy * 0.45 - 70, 1.05), opacity: 1, offset: 0.6 },
-        { transform: flyAt(dx, dy, 0.45), opacity: 0.7 },
-      ],
-      { duration: FLIGHT_MS, delay: flight.delay, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' },
-    );
+    const [frames, duration] = flightFrames(flight.look, cx - from.x, cy - from.y, thief && { x: thief.x - from.x, y: thief.y - from.y });
+    const anim = el.animate(frames, { duration, delay: flight.delay, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' });
     anim.onfinish = () => onLand(flight);
     return () => anim.cancel();
   }, [flight, onLand]);
+  const { look } = flight;
+  if (look.kind === 'vp') {
+    return (
+      <div ref={ref} className="pointer-events-none fixed z-30 grid size-16 place-items-center rounded-full border-2 border-amber-100 bg-gradient-to-b from-amber-200 to-amber-500 opacity-0 shadow-[0_0_2.5rem_rgb(251_191_36/0.8)]">
+        <Trophy className="size-8 text-amber-900" strokeWidth={2.2} />
+      </div>
+    );
+  }
+  if (look.kind === 'dev') {
+    return (
+      <div ref={ref} className="pointer-events-none fixed z-30 grid h-28 w-20 place-items-center rounded-2xl border-2 border-violet-200/70 bg-gradient-to-br from-violet-600 to-indigo-950 opacity-0 shadow-[0_1rem_2.5rem_rgb(0_0_0/0.55)] [transform-style:preserve-3d]">
+        <div className="absolute inset-1.5 rounded-xl border border-violet-200/30" />
+        <Sparkles className="size-9 text-violet-100" strokeWidth={1.6} />
+      </div>
+    );
+  }
   return (
     <div
       ref={ref}
       className="pointer-events-none fixed z-30 grid size-20 place-items-center rounded-3xl border-2 bg-[#fbf7ee] opacity-0 shadow-[0_1rem_2.5rem_rgb(0_0_0/0.5)]"
-      style={{ borderColor: RESOURCE_COLORS[flight.resource] }}
+      style={{ borderColor: RESOURCE_COLORS[look.resource] }}
     >
-      <ResourceIcon resource={flight.resource} className="size-14" />
+      <ResourceIcon resource={look.resource} className="size-14" />
     </div>
   );
 }
@@ -231,6 +320,8 @@ function SeatChips({ state, names, payout }: { state: ElPublicState; names: stri
       {state.seats.map((s, i) => {
         const gain = payout?.gains[i] ?? 0;
         const landed = payout?.landed[i] ?? 0;
+        // Stars still in the air haven't been counted yet.
+        const vp = payout?.vp ? s.vp - Math.max(0, gain - landed) : s.vp;
         const lit = gain > 0 || (over && state.winner === i);
         return (
           <div
@@ -247,9 +338,14 @@ function SeatChips({ state, names, payout }: { state: ElPublicState; names: stri
           >
             <span className="size-4 rounded-full" style={{ backgroundColor: s.color }} />
             <span className="text-2xl font-medium">{names[i]}</span>
-            <span className="inline-flex items-center gap-1 text-xl text-white/60 tabular-nums"><Trophy className="size-5" />{s.vp}</span>
+            <span className="inline-flex items-center gap-1 text-xl text-white/60 tabular-nums"><Trophy className="size-5" />{vp}</span>
             {landed > 0 && (
-              <span key={landed} className="animate-bump rounded-full bg-good px-2.5 py-0.5 text-xl font-bold text-black tabular-nums">+{landed}</span>
+              <span
+                key={landed}
+                className={`animate-bump inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xl font-bold text-black tabular-nums ${payout?.vp ? 'bg-amber-300' : 'bg-good'}`}
+              >
+                +{landed}{payout?.vp && <Trophy className="size-4" strokeWidth={2.5} />}
+              </span>
             )}
           </div>
         );
@@ -308,17 +404,24 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
   const [achievement, setAchievement] = useState<Achievement | null>(null);
   const achieveFree = useRef(0);
   const lastSeq = useRef<number | null>(null);
+  const lastVp = useRef<number[] | null>(null);
   const lastCoin = useRef(0);
+  const lastLaugh = useRef(0);
 
   // React to new log entries: dice, production and builds get their own animations.
   useEffect(() => {
     const newest = state.log.at(-1)?.seq ?? 0;
     const seen = lastSeq.current;
     lastSeq.current = newest;
+    const prevVp = lastVp.current;
+    lastVp.current = state.seats.map((s) => s.vp);
     if (seen === null) return;
     let sum: number | null = null;
     let wait = 0;
-    for (const e of state.log.filter((x: LogEntry) => x.seq > seen)) {
+    /** When the card flights scheduled so far have landed (ms from now). */
+    let busy = 0;
+    const fresh = state.log.filter((x: LogEntry) => x.seq > seen);
+    for (const e of fresh) {
       if (e.k === 'roll') {
         const { seq, dice } = e;
         sum = dice[0] + dice[1];
@@ -334,7 +437,41 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
         const seq = e.seq;
         later(wait, () => setPayout({ seq, gains, landed: {} }));
         later(wait + 450, () => setFlights((f) => [...f, ...plan]));
-        later(wait + 450 + plan.length * 120 + FLIGHT_MS + 2600, () => setPayout((p) => (p?.seq === seq ? null : p)));
+        busy = Math.max(busy, wait + 450 + plan.length * 120 + FLIGHT_MS);
+        later(busy + 2600, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'blocked') {
+        // What the bandit/pirate kept: the cards set off for their owners, then get snatched back.
+        const thief = state.tiles[e.hex]?.terrain === 'sea' ? '[data-pirate]' : '[data-robber]';
+        const plan = Object.entries(e.lost).flatMap(([seat, hand]) => cardsFrom([e.hex], Number(seat), hand, { thief }));
+        if (!plan.length) continue;
+        const seq = e.seq;
+        const start = Math.max(wait + 450, busy + 250);
+        later(start, () => {
+          setPayout((p) => p ?? { seq, gains: {}, landed: {} });
+          setFlights((f) => [...f, ...stagger(plan)]);
+        });
+        busy = start + plan.length * 120 + THIEF_MS;
+        later(busy + 900, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'gold') {
+        const plan = cardsFrom(e.hexes ?? [], e.seat, e.got);
+        if (!plan.length) continue;
+        const { seq, seat } = e;
+        later(300, () => {
+          setPayout({ seq, gains: { [seat]: plan.length }, landed: {} });
+          setFlights((f) => [...f, ...stagger(plan, 150)]);
+        });
+        busy = Math.max(busy, 450 + plan.length * 120 + FLIGHT_MS);
+        later(busy + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
+      } else if (e.k === 'build' && e.piece === 'dev') {
+        const { seq, seat } = e;
+        const text = `${names[seat] ?? ''} ${t.built.dev}`;
+        later(0, () => {
+          setToast({ seq, seat, text });
+          setPayout({ seq, gains: { [seat]: 1 }, landed: {} });
+          setFlights((f) => [...f, { id: ++flightIds, from: 'centre', seat, look: { kind: 'dev' }, delay: 0 }]);
+        });
+        later(3200, () => setToast((x) => (x?.seq === seq ? null : x)));
+        later(2300 + 1800, () => setPayout((p) => (p?.seq === seq ? null : p)));
       } else if ((e.k === 'build' && e.piece !== 'dev') || e.k === 'moveShip') {
         const piece = e.k === 'build' ? e.piece : 'ship';
         const color = state.seats[e.seat]?.color ?? '#fff';
@@ -348,14 +485,11 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       } else if (e.k === 'discover') {
         const { seq, seat, hexes, got } = e;
         later(0, () => setLifting({ seq, hexes }));
-        const plan: Flight[] = [];
-        for (const resource of RESOURCES) {
-          const sources = hexes.filter((h) => TERRAIN_RESOURCE[state.tiles[h].terrain] === resource);
-          for (let i = 0; i < (got[resource] ?? 0) && sources.length; i++) {
-            plan.push({ id: ++flightIds, hex: sources[i % sources.length], seat, resource, delay: plan.length * 120 });
-          }
-        }
+        const plan = stagger(RESOURCES.flatMap((resource) =>
+          cardsFrom(hexes.filter((h) => TERRAIN_RESOURCE[state.tiles[h].terrain] === resource), seat, { [resource]: got[resource] ?? 0 }),
+        ));
         if (!plan.length) continue;
+        busy = Math.max(busy, 700 + plan.length * 120 + FLIGHT_MS);
         const text = `${names[seat] ?? ''} ${t.discovered}`;
         later(0, () => {
           setToast({ seq, seat, text });
@@ -382,21 +516,54 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
         later(1400, () => {
           setToast({ seq, seat, text });
           setPayout({ seq, gains: { [seat]: 1 }, landed: {} });
-          setFlights((f) => [...f, { id: ++flightIds, hex, seat, resource: card, delay: 300 }]);
+          setFlights((f) => [...f, { id: ++flightIds, from: hexSel(hex), seat, look: { kind: 'card', resource: card }, delay: 300 }]);
         });
         later(4600, () => setToast((x) => (x?.seq === seq ? null : x)));
-        later(1400 + 300 + FLIGHT_MS + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
+        busy = Math.max(busy, 1400 + 300 + FLIGHT_MS);
+        later(busy + 2000, () => setPayout((p) => (p?.seq === seq ? null : p)));
       }
     }
+
+    // New victory points (buildings, islands, longest route, largest army) fly in as stars once the cards have landed.
+    const earnedVp = fresh.some((e) => e.k === 'build' || e.k === 'longest' || e.k === 'army' || e.k === 'island');
+    if (!prevVp || !earnedVp) return;
+    const stars: Flight[] = [];
+    const gains: Record<number, number> = {};
+    state.seats.forEach((s, seat) => {
+      const n = s.vp - (prevVp[seat] ?? s.vp);
+      if (n <= 0) return;
+      gains[seat] = n;
+      const built = [...fresh].reverse().find((e) => e.k === 'build' && e.seat === seat && (e.piece === 'settlement' || e.piece === 'city' || e.piece === 'metropolis'));
+      const from = built?.k === 'build' ? `[data-vertex="${built.at}"]` : 'centre';
+      for (let i = 0; i < n; i++) stars.push({ id: ++flightIds, from, seat, look: { kind: 'vp' }, delay: 0 });
+    });
+    if (!stars.length) return;
+    const now = performance.now();
+    const achieved = fresh.some((e) => (e.k === 'longest' && e.seat !== null) || e.k === 'army' || e.k === 'island');
+    const start = Math.max(1100, busy + 500, achieved ? achieveFree.current - now + 150 : 0);
+    const seq = newest + 0.5;
+    later(start, () => {
+      setPayout({ seq, gains, landed: {}, vp: true });
+      setFlights((f) => [...f, ...stagger(stars, 0, 280)]);
+    });
+    later(start + stars.length * 280 + VP_MS + 2200, () => setPayout((p) => (p?.seq === seq ? null : p)));
   }, [state, later, names, t]);
 
   const onLand = useCallback((f: Flight) => {
     setFlights((list) => list.filter((x) => x.id !== f.id));
-    setPayout((p) => (p ? { ...p, landed: { ...p.landed, [f.seat]: (p.landed[f.seat] ?? 0) + 1 } } : p));
     const now = performance.now();
+    if (f.thief) {
+      if (now - lastLaugh.current > 1500) {
+        lastLaugh.current = now;
+        playSound('laugh');
+      }
+      return;
+    }
+    setPayout((p) => (p ? { ...p, landed: { ...p.landed, [f.seat]: (p.landed[f.seat] ?? 0) + 1 } } : p));
+    if (f.look.kind === 'dev') return;
     if (now - lastCoin.current > 160) {
       lastCoin.current = now;
-      playSound('coins');
+      playSound(f.look.kind === 'vp' ? 'star' : 'coins');
     }
   }, []);
 

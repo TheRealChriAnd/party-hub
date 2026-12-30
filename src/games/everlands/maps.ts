@@ -6,34 +6,33 @@ import { RESOURCES, type Harbor, type Resource, type Terrain, type Tile } from '
 // (drawn indented here). One character per hex:
 //   ~ sea   H home island   I outer island   P sea where the pirate starts
 const LAYOUT_SMALL = [
-  '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',
-  ' ~ ~ ~ ~ ~ ~ I I ~ ~ ~',
-  '~ ~ H H H ~ ~ I ~ ~ ~',
-  ' ~ H H H H ~ ~ ~ ~ I ~',
-  '~ H H H H H ~ ~ I I ~',
-  ' ~ H H H H ~ ~ ~ I ~ ~',
-  '~ ~ H H H ~ ~ P ~ ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ I ~ ~',
-  '~ ~ I I I ~ ~ I I ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',
+  '~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~',
+  ' ~ ~ ~ ~ ~ ~ ~ I I ~ I ~',
+  '~ ~ H H H ~ ~ ~ ~ ~ I I',
+  ' ~ H H H H ~ ~ I ~ ~ ~ I',
+  '~ H H H H H ~ I I ~ ~ ~',
+  ' ~ H H H H ~ ~ I ~ ~ I ~',
+  '~ ~ H H H ~ ~ P ~ I I ~',
+  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ I ~',
+  '~ I I I ~ ~ I I ~ ~ ~ ~',
+  ' ~ ~ I I ~ ~ ~ I ~ ~ ~ ~',
 ];
 
 const LAYOUT_LARGE = [
-  '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~ ~',
-  '~ ~ ~ H H H ~ ~ ~ I ~ ~ I ~',
-  ' ~ ~ H H H H ~ ~ ~ ~ ~ I I ~',
-  '~ ~ H H H H H ~ ~ ~ ~ ~ I ~',
-  ' ~ H H H H H H ~ ~ I ~ ~ ~ ~',
-  '~ ~ H H H H H ~ ~ I I ~ ~ ~',
-  ' ~ ~ H H H H ~ ~ ~ I ~ ~ I ~',
-  '~ ~ ~ H H H ~ ~ ~ ~ ~ ~ I ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ P ~ ~ I ~',
-  '~ ~ I I I ~ ~ I I ~ ~ ~ ~ ~',
-  ' ~ ~ I I ~ ~ ~ I ~ ~ ~ ~ ~ ~',
-  '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~',
+  '~ ~ I I I ~ ~ ~ ~ I I ~ ~ ~ ~',
+  ' ~ ~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~ ~ ~',
+  '~ ~ ~ H H H ~ ~ ~ I ~ ~ I ~ ~',
+  ' ~ ~ H H H H ~ ~ ~ ~ ~ I I ~ ~',
+  '~ ~ H H H H H ~ ~ ~ ~ ~ I ~ ~',
+  ' ~ H H H H H H ~ ~ I ~ ~ ~ ~ I',
+  '~ ~ H H H H H ~ ~ I I ~ ~ ~ I',
+  ' ~ ~ H H H H ~ ~ ~ I ~ ~ I ~ ~',
+  '~ ~ ~ H H H ~ ~ ~ ~ ~ ~ I ~ ~',
+  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ P ~ ~ I I ~',
+  '~ ~ I I I ~ ~ I I ~ ~ ~ ~ ~ ~',
+  ' ~ ~ I I ~ ~ ~ I ~ ~ I I ~ ~ ~',
+  '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~',
 ];
-
 type Pool = Partial<Record<Terrain, number>>;
 
 interface MapSpec {
@@ -58,8 +57,8 @@ const SPECS: Record<'small' | 'large', MapSpec> = {
     rows: 10,
     home: { forest: 4, hills: 3, pasture: 4, fields: 4, mountains: 3, desert: 1 },
     homeNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
-    islands: { gold: 2, forest: 2, hills: 2, pasture: 2, fields: 2, mountains: 2, desert: 1 },
-    islandNumbers: [3, 4, 5, 6, 8, 9, 10, 11, 4, 5, 9, 10],
+    islands: { gold: 3, forest: 4, hills: 4, pasture: 4, fields: 4, mountains: 4, desert: 1 },
+    islandNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12, 3, 4, 5, 9, 10],
     harbors: ['any', 'any', 'any', 'any', ...RESOURCES],
   },
   large: {
@@ -68,8 +67,8 @@ const SPECS: Record<'small' | 'large', MapSpec> = {
     rows: 13,
     home: { forest: 6, hills: 5, pasture: 6, fields: 6, mountains: 5, desert: 2 },
     homeNumbers: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
-    islands: { gold: 3, forest: 4, hills: 3, pasture: 4, fields: 3, mountains: 3, desert: 2 },
-    islandNumbers: [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 3, 4, 5, 6, 8, 9, 10, 11, 4, 10],
+    islands: { gold: 4, forest: 6, hills: 6, pasture: 6, fields: 6, mountains: 5, desert: 1 },
+    islandNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 3, 4, 5, 9, 10],
     harbors: ['any', 'any', 'any', 'any', 'any', ...RESOURCES, 'wool'],
   },
 };

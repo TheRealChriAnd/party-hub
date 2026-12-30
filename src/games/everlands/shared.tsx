@@ -18,7 +18,10 @@ export function promptFor(state: ElPublicState, t: T, names: string[]): string {
     case 'discard': return t.promptDiscard;
     case 'robber': return t.promptRobber(name);
     case 'steal': return t.promptSteal(name);
-    case 'gold': return t.promptGold;
+    case 'gold': {
+      const who = Object.keys(state.pending).map((s) => names[Number(s)] ?? '?');
+      return t.promptGold(who.join(' & '), who.length > 1);
+    }
     case 'main': return t.promptMain(name);
     case 'roadBuilding': return t.promptRoadBuilding(name, state.freeRoutes);
     case 'claim': return t.promptClaim;
@@ -90,7 +93,8 @@ export function logText(e: LogEntry, t: T, names: string[]): string {
     case 'army': return t.logArmy(n(e.seat));
     case 'shortage': return t.logShortage(t.resources[e.resource].toLowerCase());
     case 'win': return t.logWin(n(e.seat));
-    case 'produce': return '';
+    case 'produce':
+    case 'blocked': return '';
   }
 }
 

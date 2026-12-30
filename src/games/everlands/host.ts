@@ -56,6 +56,8 @@ export class EverlandsHost implements GameHost {
   dice: ElPublicState['dice'] = null;
   placement: ElPublicState['placement'] = null;
   pending: Record<number, number> = {};
+  /** Wildland tiles each seat's pending gold pick came from. */
+  private goldFrom: Record<number, number[]> = {};
   victims: number[] = [];
   freeRoutes = 0;
   devPlayed = false;
@@ -404,7 +406,7 @@ export class EverlandsHost implements GameHost {
         if (mine && this.phase === 'main' && this.deck.length > 0 && this.pay(seat, 'dev')) {
           this.seats[seat].dev.push({ card: this.deck.pop()!, turn: this.turn });
           this.addLog({ k: 'build', seat, piece: 'dev', at: -1 });
-          this.ctx.sound('build');
+          this.ctx.sound('card');
           ok = true;
         }
         break;
@@ -658,13 +660,17 @@ export class EverlandsHost implements GameHost {
     const geo = geometryFor(this.map.tiles);
     const demand = new Map<Card, Map<number, number>>();
     const gold: Record<number, number> = {};
+    this.goldFrom = {};
     this.map.tiles.forEach((tile, h) => {
       if (tile.number !== sum || h === this.robber) return;
       for (const v of geo.hexCorners[h]) {
         const b = this.buildings[v];
         if (!b || this.seats[b.seat].gone) continue;
         const amount = buildingYield(b);
-        if (tile.terrain === 'gold') gold[b.seat] = (gold[b.seat] ?? 0) + amount;
+        if (tile.terrain === 'gold') {
+          gold[b.seat] = (gold[b.seat] ?? 0) + amount;
+          this.goldFrom[b.seat] = [...(this.goldFrom[b.seat] ?? []), h];
+        }
         const r = TERRAIN_RESOURCE[tile.terrain];
         if (!r) continue;
         const bySeat = demand.get(r) ?? new Map<number, number>();
@@ -699,10 +705,29 @@ export class EverlandsHost implements GameHost {
       }
     }
     if (Object.keys(gains).length) this.addLog({ k: 'produce', gains });
+    this.logBlocked(sum);
     const bankLeft = handTotal(this.bank) - this.bank.fish;
     this.pending = {};
     for (const [seat, n] of Object.entries(gold)) if (bankLeft > 0) this.pending[Number(seat)] = n;
     this.phase = Object.keys(this.pending).length ? 'gold' : 'main';
+  }
+
+  /** What the bandit (and, on a fishing roll, the pirate) kept from each seat, for the TV to show. */
+  private logBlocked(sum: number): void {
+    const geo = geometryFor(this.map.tiles);
+    const fishing = this.settings.features.fish && FISH_ROLLS.includes(sum);
+    const blocked: [number, Card | undefined][] = [[this.robber, this.map.tiles[this.robber]?.number === sum ? TERRAIN_RESOURCE[this.map.tiles[this.robber].terrain] : undefined]];
+    if (fishing && this.pirate >= 0) blocked.push([this.pirate, 'fish']);
+    for (const [hex, card] of blocked) {
+      if (!card) continue;
+      const lost: Record<number, Partial<Hand>> = {};
+      for (const v of geo.hexCorners[hex]) {
+        const b = this.buildings[v];
+        if (!b || this.seats[b.seat].gone) continue;
+        lost[b.seat] = { [card]: (lost[b.seat]?.[card] ?? 0) + buildingYield(b) };
+      }
+      if (Object.keys(lost).length) this.addLog({ k: 'blocked', hex, lost });
+    }
   }
 
   private discard(seat: number, hand: Hand | null): boolean {
@@ -725,7 +750,7 @@ export class EverlandsHost implements GameHost {
       this.seats[seat].hand[r] += hand[r];
       this.bank[r] -= hand[r];
     }
-    this.addLog({ k: 'gold', seat, got: hand });
+    this.addLog({ k: 'gold', seat, got: hand, hexes: [...new Set(this.goldFrom[seat] ?? [])] });
     delete this.pending[seat];
     this.afterPending();
     return true;
@@ -766,7 +791,7 @@ export class EverlandsHost implements GameHost {
     this.seats[from].hand[r]--;
     this.seats[thief].hand[r]++;
     this.addLog({ k: 'steal', seat: thief, from });
-    this.ctx.sound('skip');
+    this.ctx.sound('laugh');
   }
 
   private playDev(seat: number, card: unknown, resources: unknown): boolean {

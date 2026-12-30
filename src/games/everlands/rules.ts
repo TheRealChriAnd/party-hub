@@ -122,11 +122,13 @@ export type LogEntry = { seq: number } & (
   | { k: 'moveShip'; seat: number; at: number }
   | { k: 'robber'; seat: number; pirate: boolean; hex: number }
   | { k: 'steal'; seat: number; from: number }
+  /** Production the bandit (land) or pirate (fish) kept from each seat on this roll. */
+  | { k: 'blocked'; hex: number; lost: Record<number, Partial<Hand>> }
   | { k: 'discard'; seat: number; count: number }
   | { k: 'trade'; seat: number; with: number | 'bank'; give: Partial<Hand>; get: Partial<Hand> }
   | { k: 'dev'; seat: number; card: Exclude<DevCard, 'vp'> }
   | { k: 'monopoly'; seat: number; resource: Resource; count: number }
-  | { k: 'gold'; seat: number; got: Partial<Hand> }
+  | { k: 'gold'; seat: number; got: Partial<Hand>; hexes?: number[] }
   | { k: 'island'; seat: number }
   /** Fog lifted from these tiles; got is the discovery reward. */
   | { k: 'discover'; seat: number; hexes: number[]; got: Partial<Hand> }
@@ -415,12 +417,13 @@ export function longestRoute(view: BoardView, seat: number): number {
   return best;
 }
 
-/** Best bank rate per card: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor; fish is always 2:1. */
+/** Best bank rate per card: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor; fish is always 2:1. A harbor under the pirate can't be used. */
 export function tradeRates(view: BoardView, seat: number): Hand {
   const geo = geometryFor(view.tiles);
   const rates: Hand = { timber: 4, clay: 4, wool: 4, grain: 4, ore: 4, fish: FISH_RATE };
   for (const h of view.harbors) {
-    if (!geo.edges[h.edge].v.some((v) => ownBuilding(view, seat, v))) continue;
+    // The pirate on a harbor's sea tile closes it.
+    if (!geo.edges[h.edge].v.some((v) => ownBuilding(view, seat, v)) || geo.edges[h.edge].hexes.includes(view.pirate)) continue;
     for (const r of RESOURCES) {
       if (h.type === r) rates[r] = Math.min(rates[r], 2);
       else if (h.type === 'any') rates[r] = Math.min(rates[r], 3);

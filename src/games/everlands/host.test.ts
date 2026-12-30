@@ -5,8 +5,8 @@ import { buildGeometry, type HexCoord } from './hex';
 import { EverlandsHost } from './host';
 import { generateMap } from './maps';
 import {
-  TERRAIN_RESOURCE, canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, validRoutes, validSettlements,
-  type ElAction, type ElPrivateState, type Hand,
+  TERRAIN_RESOURCE, canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, tradeRates, validRoutes, validSettlements,
+  type ElAction, type ElPrivateState, type Hand, type Resource,
 } from './rules';
 
 function seeded(seed: number): () => number {
@@ -62,7 +62,7 @@ describe('hex geometry', () => {
 });
 
 describe('map generation', () => {
-  it.each([[4, 19, 13, 4, 9], [6, 30, 22, 6, 11]])('%i players: home %i, islands %i in %i groups, %i harbors', (players, home, outer, groups, harborCount) => {
+  it.each([[4, 19, 24, 6, 9], [6, 30, 34, 9, 11]])('%i players: home %i, islands %i in %i groups, %i harbors', (players, home, outer, groups, harborCount) => {
     for (let seed = 1; seed <= 20; seed++) {
       const map = generateMap(players, seeded(seed));
       const land = map.tiles.filter((t) => t.terrain !== 'sea');
@@ -184,6 +184,40 @@ describe('Everlands host', () => {
     h.produce(h.map.tiles[forest].number!);
     expect(h.seats[0].hand.timber).toBe(2);
     expect(g.pub().log.at(-1)).toMatchObject({ k: 'shortage', resource: 'timber' });
+
+    // The bandit keeps the forest's cards, and the log says from whom so the TV can show it.
+    h.bank.timber = 10;
+    h.robber = forest;
+    h.produce(h.map.tiles[forest].number!);
+    expect(h.seats[0].hand.timber).toBe(2);
+    expect(g.pub().log.at(-1)).toMatchObject({ k: 'blocked', hex: forest, lost: { 0: { timber: 2 }, 1: { timber: 1 } } });
+  });
+
+  it('a wildland pick is logged with the tile it came from', () => {
+    const g = setup(3);
+    placeAll(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const gold = h.map.tiles.findIndex((t, x) => t.terrain === 'gold' && x !== h.robber);
+    h.buildings = { [geo.hexCorners[gold][0]]: { seat: 1, city: false } };
+    h.produce(h.map.tiles[gold].number!);
+    expect(g.pub().phase).toBe('gold');
+    expect(g.pub().pending).toEqual({ 1: 1 });
+    g.act(1, { type: 'PICK_GOLD', hand: { ore: 1 } });
+    expect(g.pub().log.at(-1)).toMatchObject({ k: 'gold', seat: 1, got: { ore: 1 }, hexes: [gold] });
+    expect(g.pub().phase).toBe('main');
+  });
+
+  it('the pirate on the sea tile of a harbor closes it', () => {
+    const g = setup(3);
+    placeAll(g);
+    const h = g.host;
+    const geo = geometryFor(h.map.tiles);
+    const harbor = h.map.harbors.find((x) => x.type !== 'any')!;
+    h.buildings = { [geo.edges[harbor.edge].v[0]]: { seat: 0, city: false } };
+    expect(tradeRates(h.view(), 0)[harbor.type as Resource]).toBe(2);
+    h.pirate = geo.edges[harbor.edge].hexes.find((x) => h.map.tiles[x].terrain === 'sea')!;
+    expect(tradeRates(h.view(), 0)[harbor.type as Resource]).toBe(4);
   });
 
   it('a 7 makes big hands discard half, then the bandit moves and steals', () => {
@@ -291,6 +325,7 @@ describe('Everlands host', () => {
     h.phase = 'main';
     h.seats[0].hand = hand({ ore: 2 });
     h.seats[1].hand = hand({ wool: 1 });
+    h.seats[2].hand = hand({});
     g.act(0, { type: 'OFFER_TRADE', give: { ore: 2 }, get: { wool: 1 } });
     const id = g.pub().trade!.id;
     g.act(2, { type: 'ACCEPT_TRADE', id }); // has no wool
@@ -447,11 +482,12 @@ describe('feature: fish', () => {
   });
 
   it('a city doubles the catch and the pirate blocks its tile', () => {
-    const { h, v, seaHexes } = coast(true, 2);
+    const { g, h, v, seaHexes } = coast(true, 2);
     h.buildings[v].city = true;
     h.pirate = seaHexes[0];
     h.produce(2);
     expect(h.seats[0].hand.fish).toBe(2);
+    expect(g.pub().log.at(-1)).toMatchObject({ k: 'blocked', hex: seaHexes[0], lost: { 0: { fish: 2 } } });
   });
 
   it('gives no fish when the feature is off', () => {

@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card';
 
 let ctx: AudioContext | null = null;
 
@@ -114,6 +114,26 @@ export function playSound(name: SoundName): void {
       [392, 523].forEach((f, i) => tone(c, f, t + i * 0.11, 0.1, { type: 'sawtooth', volume: 0.08 }));
       [523, 659, 784].forEach((f) => tone(c, f, t + 0.24, 0.75, { type: 'sawtooth', volume: 0.06 }));
       [1047, 1319].forEach((f) => tone(c, f, t + 0.24, 0.8, { type: 'triangle', volume: 0.12 }));
+      break;
+    case 'laugh':
+      // Mocking "ha-ha-ha-haa": falling, voice-like pulses.
+      [0, 1, 2, 3].forEach((i) => {
+        const f = 330 - i * 22;
+        const len = i === 3 ? 0.3 : 0.12;
+        tone(c, f * 1.25, t + i * 0.17, len, { type: 'sawtooth', volume: 0.09, slideTo: f });
+        tone(c, f / 2, t + i * 0.17, len, { type: 'square', volume: 0.05, slideTo: f / 2.4 });
+        tone(c, f * 3, t + i * 0.17, len * 0.7, { type: 'sine', volume: 0.04, slideTo: f * 2.2 });
+      });
+      break;
+    case 'star':
+      // Sparkly rising glint, clearly different from the coin "ka-ching".
+      [1568, 2093, 2637, 3136].forEach((f, i) => tone(c, f, t + i * 0.05, 0.4, { type: 'sine', volume: 0.1 }));
+      tone(c, 784, t, 0.5, { type: 'triangle', volume: 0.12, slideTo: 1568 });
+      break;
+    case 'card':
+      // Card flick off the deck, then a soft mystic shimmer.
+      tone(c, 1800, t, 0.07, { type: 'square', volume: 0.04, slideTo: 600 });
+      [659, 831, 988, 1319].forEach((f, i) => tone(c, f, t + 0.12 + i * 0.07, 0.45, { type: 'triangle', volume: 0.1 }));
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>
