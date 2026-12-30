@@ -26,10 +26,13 @@ export function startHost(lang: Lang, onReady: (engine: HostEngine) => void, onF
     const p = new Peer(PEER_PREFIX + code, { debug: 1 });
     peer = p;
 
+    // PeerJS fires 'open' again after every signaling reconnect. The engine (and its connection
+    // listener) must only be made once, or each phone gets attached twice and every action runs twice.
+    p.on('connection', (conn) => engine?.attach(conn));
     p.on('open', () => {
+      if (engine) return;
       sessionStorage.setItem(STORED_CODE_KEY, code);
       engine = new HostEngine(code, lang);
-      p.on('connection', (conn) => engine!.attach(conn));
       onReady(engine);
     });
 

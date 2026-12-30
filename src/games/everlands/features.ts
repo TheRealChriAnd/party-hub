@@ -48,11 +48,11 @@ export const FEATURES: Feature[] = [
     text: {
       en: {
         name: 'Fishing',
-        description: 'On a roll of 2, 3, 11 or 12 every sea tile next to your village gives 1 fish (city: 2). Trade fish 2:1 with the bank for any resource, or with other players. The pirate blocks its sea tile.',
+        description: 'On a roll of 2, 3, 11 or 12 every sea tile next to your village gives 1 fish (city: 2). Trade fish 4:1 with the bank for any resource, or with other players. The pirate blocks its sea tile.',
       },
       sv: {
         name: 'Fiske',
-        description: 'Vid slag 2, 3, 11 eller 12 ger varje havsruta intill din by 1 fisk (stad: 2). Byt fisk 2:1 med banken mot valfri resurs, eller med andra spelare. Piraten blockerar sin havsruta.',
+        description: 'Vid slag 2, 3, 11 eller 12 ger varje havsruta intill din by 1 fisk (stad: 2). Byt fisk 4:1 med banken mot valfri resurs, eller med andra spelare. Piraten blockerar sin havsruta.',
       },
     },
   },

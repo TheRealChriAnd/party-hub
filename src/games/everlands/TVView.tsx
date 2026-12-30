@@ -179,7 +179,7 @@ function DiceOverlay({ values }: { values: [number, number] }) {
   const t = useT(STRINGS);
   const sum = values[0] + values[1];
   return (
-    <div className="el-overlay fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-md">
+    <div className="el-overlay fixed inset-0 z-20 grid place-items-center bg-zinc-950/70">
       <div className="flex flex-col items-center gap-8">
         <div className="flex gap-10">
           <div className="el-tumble drop-shadow-[0_2rem_2rem_rgb(0_0_0/0.5)]" style={{ ['--from' as string]: '-40vw' }}>
@@ -210,7 +210,7 @@ function AchievementOverlay({ show, name, color }: { show: Achievement; name: st
   const title = show.kind === 'longest' ? t.longestRoute : show.kind === 'army' ? t.largestArmy : t.newIsland;
   useEffect(() => playSound('fanfare'), []);
   return (
-    <div className="el-overlay fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-md" style={{ animationDuration: `${ACHIEVE_MS}ms` }}>
+    <div className="el-overlay fixed inset-0 z-20 grid place-items-center bg-zinc-950/70" style={{ animationDuration: `${ACHIEVE_MS}ms` }}>
       <div className="flex flex-col items-center gap-9">
         <div className="el-medal relative grid size-56 place-items-center">
           <div
@@ -225,7 +225,7 @@ function AchievementOverlay({ show, name, color }: { show: Achievement; name: st
           </div>
         </div>
         <div className="el-sum text-7xl font-semibold tracking-tight text-[#f6dd8b]" style={{ animationDelay: '0.45s' }}>{title}</div>
-        <div className="el-slide flex items-center gap-4 rounded-full border bg-black/55 py-4 pr-9 pl-6 backdrop-blur-xl" style={{ borderColor: `${color}90`, animationDelay: '0.7s', ['--from' as string]: '0' }}>
+        <div className="el-slide flex items-center gap-4 rounded-full border bg-zinc-900/85 py-4 pr-9 pl-6" style={{ borderColor: `${color}90`, animationDelay: '0.7s', ['--from' as string]: '0' }}>
           <span className="size-6 rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 1.25rem ${color}` }} />
           <span className="text-5xl font-semibold tracking-tight">{name}</span>
           <span className="ml-2 inline-flex items-center gap-2 text-4xl font-semibold text-accent"><Trophy className="size-8" />+2</span>
@@ -252,7 +252,7 @@ const expand = (hand: Partial<Hand>) => CARDS.flatMap((r) => Array.from({ length
 
 function NamePill({ name, color, ref }: { name: string; color?: string; ref: React.Ref<HTMLDivElement> }) {
   return (
-    <div ref={ref} className="flex items-center gap-4 rounded-full border bg-black/55 py-4 pr-9 pl-6 backdrop-blur-xl" style={{ borderColor: color ? `${color}90` : 'rgb(255 255 255 / 0.2)' }}>
+    <div ref={ref} className="flex items-center gap-4 rounded-full border bg-zinc-900/85 py-4 pr-9 pl-6" style={{ borderColor: color ? `${color}90` : 'rgb(255 255 255 / 0.2)' }}>
       <span className="size-6 rounded-full" style={{ backgroundColor: color ?? '#e9bd45', boxShadow: `0 0 1.25rem ${color ?? '#e9bd45'}` }} />
       <span className="text-5xl font-semibold tracking-tight">{name}</span>
     </div>
@@ -300,7 +300,7 @@ function TradeOverlay({ trade, names, colors }: { trade: TradeShow; names: strin
   const partner = trade.with === 'bank' ? t.bank : names[trade.with];
 
   return (
-    <div ref={stage} className="el-overlay fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-md" style={{ animationDuration: `${TRADE_MS}ms` }}>
+    <div ref={stage} className="el-overlay fixed inset-0 z-20 grid place-items-center bg-zinc-950/70" style={{ animationDuration: `${TRADE_MS}ms` }}>
       <div className="flex flex-col items-center gap-10">
         <ArrowLeftRight className="el-sum size-16 text-white/60" />
         <div className="flex items-center gap-[24vw]">
@@ -328,7 +328,7 @@ function SeatChips({ state, names, payout }: { state: ElPublicState; names: stri
           <div
             key={i}
             data-seat-chip={i}
-            className={`animate-enter flex items-center gap-3 rounded-full border bg-black/55 py-2.5 pr-4 pl-3 backdrop-blur-xl transition-all duration-500 ${
+            className={`animate-enter flex items-center gap-3 rounded-full border bg-zinc-900/85 py-2.5 pr-4 pl-3 transition-all duration-500 ${
               lit ? 'scale-105' : payout || (state.phase === 'claim' && !s.playerId) ? 'opacity-50' : ''
             }`}
             style={{
@@ -583,7 +583,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       {!over && current && (
         <div className="absolute top-6 left-8 z-10 flex flex-col items-start gap-3">
           <div
-            className="flex items-center gap-4 rounded-full border bg-black/55 py-3 pr-7 pl-5 backdrop-blur-xl transition-colors duration-500"
+            className="flex items-center gap-4 rounded-full border bg-zinc-900/85 py-3 pr-7 pl-5 transition-colors duration-500"
             style={{ borderColor: `${current.color}90` }}
           >
             <span className="size-5 rounded-full" style={{ backgroundColor: current.color, boxShadow: `0 0 1.25rem ${current.color}` }} />
@@ -592,7 +592,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
             </span>
           </div>
           {toast && (
-            <div key={toast.seq} className="animate-enter-scale flex items-center gap-3 rounded-full border border-white/15 bg-black/55 py-2.5 pr-6 pl-4 text-2xl backdrop-blur-xl">
+            <div key={toast.seq} className="animate-enter-scale flex items-center gap-3 rounded-full border border-white/15 bg-zinc-900/85 py-2.5 pr-6 pl-4 text-2xl">
               <span className="size-4 rounded-full" style={{ backgroundColor: state.seats[toast.seat]?.color }} />
               {toast.text}
             </div>
@@ -603,7 +603,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       {(payout || over) && <SeatChips state={state} names={names} payout={payout} />}
 
       {trade && !over && (
-        <div className="animate-enter absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-5 rounded-3xl border bg-black/60 px-7 py-4 backdrop-blur-xl" style={{ borderColor: `${state.seats[trade.seat].color}80` }}>
+        <div className="animate-enter absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-5 rounded-3xl border bg-zinc-900/85 px-7 py-4" style={{ borderColor: `${state.seats[trade.seat].color}80` }}>
           <span className="text-2xl font-medium">{t.offerFrom(names[trade.seat])}</span>
           <Cards hand={trade.give} size="size-8" className="text-2xl" />
           <ArrowLeftRight className="size-6 text-white/45" />
@@ -612,7 +612,7 @@ function Game({ state, lobby }: TVGameProps<ElPublicState>) {
       )}
 
       {over && state.winner !== null && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-black/30 backdrop-blur-[2px]">
+        <div className="absolute inset-0 z-10 grid place-items-center bg-zinc-950/45">
           <div className="animate-enter-scale card flex flex-col items-center gap-3 px-14 py-10 text-center" style={{ borderColor: `${state.seats[state.winner].color}80` }}>
             <Trophy className="size-14 text-accent" strokeWidth={1.5} />
             <div className="text-6xl font-semibold tracking-tight">{t.wins(names[state.winner])}</div>

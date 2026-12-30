@@ -9,7 +9,7 @@ export type Hand = Record<Card, number>;
 /** Rolls on which sea tiles next to villages give fish (feature fish). */
 export const FISH_ROLLS = [2, 3, 11, 12];
 /** Fish trades with the bank at this rate for any resource. */
-export const FISH_RATE = 2;
+export const FISH_RATE = 4;
 
 export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert' | 'gold' | 'sea' | 'fog';
 
@@ -427,7 +427,7 @@ export function longestRoute(view: BoardView, seat: number): number {
   return best;
 }
 
-/** Best bank rate per card: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor; fish is always 2:1. A harbor under the pirate can't be used. */
+/** Best bank rate per card: 4:1, 3:1 with any harbor, 2:1 with that resource's harbor; fish is always 4:1 (harbors don't take fish). A harbor under the pirate can't be used. */
 export function tradeRates(view: BoardView, seat: number): Hand {
   const geo = geometryFor(view.tiles);
   const rates: Hand = { timber: 4, clay: 4, wool: 4, grain: 4, ore: 4, fish: FISH_RATE };

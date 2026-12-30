@@ -99,7 +99,8 @@ src/games/<game-id>/  One folder per game (plugin)
   After a refresh or a dropped connection, the secret gets the same seat back. Other
   phones only ever see a public id (`p1`, `p2`, …), so nobody can take over someone else's
   seat. A heartbeat detects dead connections, and the VIP keeps the role for 20 s while
-  reconnecting.
+  reconnecting. If the TV's own link to the signaling server drops and comes back, it keeps the same
+  game and listens for phones only once, so each phone action is applied exactly once.
 - **Leaving / renaming:** *Menu → Leave room / change name* removes the player immediately.
   The room code is remembered, so they can rejoin under a new name.
 - **Kicking:** the VIP can tap a player in the lobby to remove them from the room.
@@ -170,7 +171,7 @@ src/games/<game-id>/  One folder per game (plugin)
 ### Everlands rules
 
 - Classic island-settling rules with seafaring: roads and ships (ships go along coasts and open
-  sea, the last ship of an open route can be moved, and roads and ships connect anywhere; there is
+  sea, the last ship of an open route can be moved – on the phone you first tap the ship, then where it should sail – and roads and ships connect anywhere; there is
   no limit on how many you build), villages, cities, development cards, bandit and pirate (the pirate
   steals from villages and cities on its coast as well as from ships beside it, and a harbor whose
   water it sits on can't be used), longest route
@@ -192,10 +193,12 @@ src/games/<game-id>/  One folder per game (plugin)
   light up, and resource cards (fish too) fly from the tiles to the players who got them; so do cards found under the fog, while scouting or picked from wildlands. Cards the bandit or pirate keeps head for their owners, then turn back into the thief with a mocking laugh (which also plays when a player is robbed). New victory points fly in afterwards as golden trophies, and a bought development card flips out of the deck to its buyer. Trades show both names with the cards flying between them, moving the bandit or pirate plays a warning sound, and the longest route, largest army and new islands are announced with a medal and a fanfare. New buildings land
   with an animation and a sound. Each phone plays a "ka-ching" when you receive resources. Each phone shows a flat, zoomable board (pinch/drag).
   It eases in on the spots you can pick but can still be panned and zoomed out, and nothing is placed until you tap the confirm button.
-- **Performance:** the still terrain, waves and fog clouds are drawn once into images (re-made only when tiles change), so the
-  browser moves textures instead of repainting thousands of shapes. Only some trees, plants and sheep move, and these small motions pause on the TV
-  while cards fly or an overlay (dice, trade, medal) shows. Unchanged layers are never re-drawn, the board sits on a sea-coloured
-  backdrop (so a layer a weak GPU drops for a frame shows sea, not black), and on a Chromecast only one wave and one cloud layer move.
+- **Performance:** the still terrain, waves and fog clouds are plain SVG layers, each in its own compositor layer
+  (`will-change` + `contain`), so the browser rasterises them once and slides the wave and cloud layers without repainting
+  thousands of shapes. Only some trees, plants and sheep move, and these small motions pause on the TV while cards fly or an
+  overlay (dice, trade, medal) shows. Overlays and labels use solid semi-transparent backgrounds instead of background blur,
+  and animations don't animate blur filters. The board sits on a sea-coloured backdrop (so a layer a weak GPU drops for a
+  frame shows sea, not black), and on a Chromecast only one wave and one cloud layer move.
 - **Soundscape** (`music.ts`): calm, modal music in the spirit of strategy-game scores (string pad, harp, flute,
   bass, then frame drums and horn as the leader nears the target), with quiet gaps between pieces, plus sea swells and birds.
   Everything is generated in the browser: each music piece and a seamless sea loop are rendered ahead of time in an
@@ -226,7 +229,7 @@ src/games/<game-id>/  One folder per game (plugin)
     moving a ship) reveals the tiles around them, and each newly revealed resource tile has a 50%
     chance to give 1 card. The island bonus is off.
   - **Fishing:** on a roll of 2, 3, 11 or 12, every sea tile next to a village gives 1 fish (a city
-    gives 2); the pirate blocks its tile. Fish can't be built with, but trades 2:1 with the bank for
+    gives 2); the pirate blocks its tile. Fish can't be built with, but trades 4:1 with the bank for
     any resource and can be offered to other players. Fish counts toward the 7-card discard limit
     and can be stolen.
   - **Random world:** a completely random map. The same tiles and numbers are scattered as islands

@@ -92,7 +92,7 @@ function AudioUnlock() {
   if (!blocked) return null;
   return (
     <button
-      className="btn btn-secondary animate-enter fixed top-5 right-5 z-10 px-4 py-2 text-lg backdrop-blur-xl"
+      className="btn btn-secondary animate-enter fixed top-5 right-5 z-10 px-4 py-2 text-lg"
       onClick={() => {
         unlockAudio();
         setBlocked(false);
@@ -239,7 +239,7 @@ function GameScreen({ lobby, game, gameModule, tvNow }: EngineSnapshot & { gameM
         <View state={game} lobby={lobby} tvNow={tvNow} />
       </Suspense>
       {gameModule.showJoinInfo?.(game) && (
-      <div className="animate-enter fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-black/40 px-5 py-2 text-lg text-white/55 backdrop-blur-xl">
+      <div className="animate-enter fixed bottom-4 left-5 flex items-center gap-3 rounded-full border border-white/10 bg-zinc-900/75 px-5 py-2 text-lg text-white/55">
         <span>{t.join}: <b className="font-semibold text-zinc-100">{displayUrl()}</b></span>
         <span className="h-4 w-px bg-white/15" />
         <span>{t.code} <b className="font-semibold tracking-[0.25em] text-accent">{lobby.roomCode}</b></span>

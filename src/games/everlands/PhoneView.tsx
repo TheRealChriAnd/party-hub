@@ -702,7 +702,8 @@ function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: El
       hint = t.tapSpot;
     } else if (state.phase === 'main' && ui.mode) {
       if (ui.mode === 'moveShip') {
-        target = { kind: 'edge', ids: ui.shipFrom === null ? mainModes.moveShip : shipTargets(view, seat, ui.shipFrom) };
+        // Ships stay tappable so the player can switch to another one.
+        target = { kind: 'edge', ids: ui.shipFrom === null ? mainModes.moveShip : [...mainModes.moveShip, ...shipTargets(view, seat, ui.shipFrom)] };
         hint = ui.shipFrom === null ? t.tapShipToMove : t.tapShipTarget;
       } else {
         target = { kind: ui.mode === 'road' || ui.mode === 'ship' ? 'edge' : 'vertex', ids: mainModes[ui.mode] };
@@ -711,10 +712,14 @@ function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: El
     }
   }
 
-  const highlight = target ? { [target.kind === 'vertex' ? 'vertices' : target.kind === 'edge' ? 'edges' : 'hexes']: target.ids } : undefined;
+  const moving = target && ui.mode === 'moveShip';
+  const highlight = !target ? undefined
+    : moving ? { ships: mainModes.moveShip, edges: ui.shipFrom === null ? [] : shipTargets(view, seat, ui.shipFrom) }
+    : { [target.kind === 'vertex' ? 'vertices' : target.kind === 'edge' ? 'edges' : 'hexes']: target.ids };
   const onPick = (kind: PickKind, id: number) => {
     if (!target || kind !== target.kind || !target.ids.includes(id)) return;
-    if (ui.mode === 'moveShip' && ui.shipFrom === null) setUi({ shipFrom: id, selected: { kind, id } });
+    // Moving a ship: first pick the ship (tap it again to let go), then where it goes.
+    if (moving && mainModes.moveShip.includes(id)) setUi({ shipFrom: ui.shipFrom === id ? null : id, selected: null });
     else setUi({ selected: { kind, id } });
     navigator.vibrate?.(15);
   };
@@ -745,7 +750,7 @@ function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: El
       buttons.push({ label: t.place(t.pieces.city), action: { type: 'BUILD_CITY', v: sel.id } });
     } else if (ui.mode === 'metropolis') {
       buttons.push({ label: t.place(t.pieces.metropolis), action: { type: 'BUILD_METROPOLIS', v: sel.id } });
-    } else if (ui.mode === 'moveShip' && ui.shipFrom !== null && sel.id !== ui.shipFrom) {
+    } else if (ui.mode === 'moveShip' && ui.shipFrom !== null && !mainModes.moveShip.includes(sel.id)) {
       buttons.push({ label: t.confirm, action: { type: 'MOVE_SHIP', from: ui.shipFrom, to: sel.id } });
     }
     if (buttons.length) {
@@ -854,7 +859,7 @@ function Game({ state, priv, lobby, vip, act }: { state: ElPublicState; priv: El
       </div>
 
       <PanZoom className="h-[42svh] rounded-2xl border border-white/[0.08] bg-[#0f2433]" focusKey={target && target.ids.length ? `${target.kind}:${target.ids.join()}` : null}>
-        <Board state={state} crop fill highlight={highlight} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
+        <Board state={state} crop fill highlight={highlight} moving={moving ? ui.shipFrom : null} selected={sel} onPick={onPick} rolled={rolled} className="size-full" />
       </PanZoom>
 
       {hint && <div className="animate-enter text-center text-sm text-accent-soft">{hint}</div>}

@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useId, useMemo, type ReactNode } from 'react';
 import { CORNER_OFFSETS, SQRT3_2, type Geometry } from './hex';
 import { RESOURCE_COLORS, ResourceGlyph } from './icons';
 import { geometryFor, isVillageCorner, type Building, type Harbor, type Route, type Terrain, type Tile } from './rules';
@@ -44,7 +44,9 @@ export interface BoardProps {
   padding?: readonly [number, number, number, number];
   /** Surround the map with open sea so it runs off the edges of the view. */
   fill?: boolean;
-  highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[] };
+  highlight?: { vertices?: number[]; edges?: number[]; hexes?: number[]; /** Ships (by edge) that can be tapped. */ ships?: number[] };
+  /** A ship being moved (by edge): ringed, and drawn as a ghost on the selected edge. */
+  moving?: number | null;
   selected?: { kind: PickKind; id: number } | null;
   onPick?(kind: PickKind, id: number): void;
   /** Tiles with this number light up (the latest roll). */
@@ -851,7 +853,7 @@ const fmtBox = (b: { x: number; y: number; w: number; h: number }) => `${b.x.toF
 
 function BoardImpl({
   state, iso = false, crop = false, padding = DEFAULT_PADDING, fill = false,
-  highlight, selected, onPick, rolled, fx, lifting, calm = false, className = '',
+  highlight, moving = null, selected, onPick, rolled, fx, lifting, calm = false, className = '',
 }: BoardProps) {
   const uid = useId().replace(/:/g, '');
   const { tiles } = state;
@@ -861,7 +863,6 @@ function BoardImpl({
 
   // Static terrain layer only depends on the tiles.
   const terrain = useMemo(() => {
-    // Own ids for the baked images, so the hidden source svgs never shadow the live board's gradients.
     const bid = `${uid}b`;
     const sea: ReactNode[] = [];
     const seaDecor: ReactNode[] = [];
@@ -942,7 +943,7 @@ function BoardImpl({
     );
     return {
       seaImage: <>{defs}{sea}</>,
-      landImage: <>{defs}{land}{decor.filter((d) => !d.anim).map((d) => d.node)}</>,
+      landImage: <>{land}{decor.filter((d) => !d.anim).map((d) => d.node)}</>,
       waves: [<>{seaDecor.filter((_, i) => i % 2 === 0)}</>, <>{seaDecor.filter((_, i) => i % 2 === 1)}</>],
       fish, marks,
       alive: alive.map((d) => d.node),
@@ -1014,20 +1015,17 @@ function BoardImpl({
     <div className={`${className}${calm ? ' el-calm' : ''}${LITE ? ' el-lite' : ''}`}>
       {/* Sea-coloured backdrop: if a weak GPU drops a layer for a frame it shows sea, not black. */}
       <div className="relative size-full" style={{ background: PALETTE.sea.top }}>
-    {/* Still terrain is baked into images; the sea, both wave sets, the moving decor and the fog clouds are separate layers on top. */}
-    <Baked viewBox={viewBox} content={terrain.seaImage} />
-    {/* Waves and clouds are images inside plain divs: the compositor moves them without repainting anything. */}
+    {/* Still terrain sits in its own layers; the waves and clouds are layers the compositor slides without repainting anything. */}
+    <Layer viewBox={viewBox} content={terrain.seaImage} />
     {terrain.waves.map((content, n) => (
-      <div key={n} className={`el-waves-${n ? 'b' : 'a'} pointer-events-none absolute inset-0`}>
-        <Baked viewBox={viewBox} content={content} />
-      </div>
+      <Layer key={n} viewBox={viewBox} content={content} className={`el-waves-${n ? 'b' : 'a'}`} />
     ))}
     {terrain.fish.length > 0 && (
       <svg viewBox={viewBox} className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
         {terrain.fish}
       </svg>
     )}
-    <Baked viewBox={viewBox} content={terrain.landImage} />
+    <Layer viewBox={viewBox} content={terrain.landImage} />
     {terrain.alive.length > 0 && (
       <svg viewBox={viewBox} className="pointer-events-none absolute inset-0 size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
         {terrain.alive}
@@ -1098,6 +1096,30 @@ function BoardImpl({
           </g>
         );
       })}
+      {moving != null && state.routes[moving] && (() => {
+        const [x, y] = shipPos(moving);
+        const dest = selected?.kind === 'edge' && selected.id !== moving ? shipPos(selected.id) : null;
+        return (
+          <g pointerEvents="none">
+            <circle cx={x} cy={y - 1.2} r="3.6" fill="rgb(251 191 36 / 0.2)" stroke="#fbbf24" strokeWidth="0.6" />
+            {dest && (
+              <>
+                <line x1={x} y1={y - 1.2} x2={dest[0]} y2={dest[1] - 1.2} stroke="#fbbf24" strokeWidth="0.5" strokeDasharray="1.2 1" strokeLinecap="round" />
+                <g opacity="0.65"><Boat x={dest[0]} y={dest[1]} color={color(state.routes[moving].seat)} /></g>
+              </>
+            )}
+          </g>
+        );
+      })()}
+      {highlight?.ships?.filter((e) => e !== moving && state.routes[e]).map((e) => {
+        const [x, y] = shipPos(e);
+        return (
+          <g key={`hs${e}`} data-target onClick={() => pick('edge', e)} style={{ cursor: 'pointer' }}>
+            <circle cx={x} cy={y - 1.2} r="4.2" fill="transparent" />
+            <circle cx={x} cy={y - 1.2} r="3.4" fill="rgb(251 191 36 / 0.12)" stroke="#fbbf24" strokeWidth="0.45" className="el-pulse" />
+          </g>
+        );
+      })}
       {highlight?.vertices?.map((v) => {
         const [x, y] = vertexPos[v];
         const sel = isSel('vertex', v);
@@ -1111,71 +1133,29 @@ function BoardImpl({
     </svg>
     {/* Two cloud sets drifting against each other make the fog visibly move. */}
     {terrain.clouds.map((content, n) => (
-      <div key={n} className={`el-clouds-${n ? 'b' : 'a'} pointer-events-none absolute inset-0`}>
-        <Baked viewBox={viewBox} content={content} />
-      </div>
+      <Layer key={n} viewBox={viewBox} content={content} className={`el-clouds-${n ? 'b' : 'a'}`} />
     ))}
       </div>
     </div>
   );
 }
 
-/**
- * Draws still SVG content once into an image: the browser then paints a single bitmap
- * instead of hundreds of shapes whenever something nearby moves.
- */
 /** Chromecast: little GPU memory, so fewer full-screen animated layers. */
 const LITE = typeof navigator !== 'undefined' && /CrKey/i.test(navigator.userAgent);
 
-function Baked({ viewBox, content }: { viewBox: string; content: ReactNode }) {
-  const source = useRef<SVGSVGElement>(null);
-  const img = useRef<HTMLImageElement>(null);
-  const shown = useRef('');
-  const markup = useRef('');
-  useLayoutEffect(() => {
-    const svg = source.current;
-    const el = img.current;
-    if (!svg || !el) return;
-    const text = new XMLSerializer().serializeToString(svg);
-    // Unchanged layers keep their bitmap: re-rasterising big layers is what makes weak GPUs (Chromecast) flash.
-    if (text === markup.current) return;
-    markup.current = text;
-    const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
-    let live = true;
-    const next = new Image();
-    next.src = url;
-    // Swap only once decoded so the board never flashes empty.
-    void next.decode().catch(() => undefined).then(() => {
-      if (!live) return;
-      el.src = url;
-      if (shown.current) URL.revokeObjectURL(shown.current);
-      shown.current = url;
-    });
-    return () => {
-      live = false;
-      if (shown.current !== url) {
-        URL.revokeObjectURL(url);
-        markup.current = '';
-      }
-    };
-    // Re-serialise whenever the rendered source svg changes.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [viewBox, content]);
-  useEffect(() => () => {
-    if (shown.current) URL.revokeObjectURL(shown.current);
-  }, []);
+/**
+ * A still SVG layer in its own compositor layer: the browser rasterises it once and only
+ * repaints it when its own content changes, not when something above or below it moves.
+ */
+function Layer({ viewBox, content, className = '' }: { viewBox: string; content: ReactNode; className?: string }) {
   return (
-    <>
-      <div hidden>
-        <svg ref={source} viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
-          {content}
-        </svg>
-      </div>
-      <img ref={img} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full select-none" />
-    </>
+    <div className={`el-layer pointer-events-none absolute inset-0 ${className}`}>
+      <svg viewBox={viewBox} className="size-full" preserveAspectRatio="xMidYMid meet" aria-hidden>
+        {content}
+      </svg>
+    </div>
   );
 }
-
 export const Board = memo(BoardImpl);
 
 /** Where a hex's centre is on screen (for effects drawn in HTML on top of the board). */

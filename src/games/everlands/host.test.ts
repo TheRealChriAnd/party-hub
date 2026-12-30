@@ -561,15 +561,17 @@ describe('feature: fish', () => {
     expect(h.bank.fish).toBe(0);
   });
 
-  it('trades fish 2:1 with the bank, but the bank never sells fish', () => {
+  it('trades fish 4:1 with the bank, but the bank never sells fish', () => {
     const { g, h } = coast(true, 1);
     h.phase = 'main';
     h.current = 0;
-    h.seats[0].hand = hand({ fish: 3, ore: 4 });
+    h.seats[0].hand = hand({ fish: 7, ore: 4 });
     g.act(0, { type: 'BANK_TRADE', give: 'fish', get: 'clay' });
-    expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
+    expect(h.seats[0].hand).toEqual(hand({ fish: 3, ore: 4, clay: 1 }));
+    g.act(0, { type: 'BANK_TRADE', give: 'fish', get: 'clay' });
+    expect(h.seats[0].hand).toEqual(hand({ fish: 3, ore: 4, clay: 1 }));
     g.act(0, { type: 'BANK_TRADE', give: 'ore', get: 'fish' as never });
-    expect(h.seats[0].hand).toEqual(hand({ fish: 1, ore: 4, clay: 1 }));
+    expect(h.seats[0].hand).toEqual(hand({ fish: 3, ore: 4, clay: 1 }));
   });
 });
 
