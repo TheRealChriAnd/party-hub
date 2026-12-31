@@ -1,5 +1,6 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash' | 'gunshot' | 'boing' | 'splat' | 'wipeout' | 'rattle' | 'rocket' | 'quack' | 'pop' | 'zoom' | 'react';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash' | 'gunshot' | 'boing' | 'splat' | 'wipeout' | 'rattle' | 'rocket' | 'quack' | 'pop' | 'zoom' | 'react'
+  | 'explode' | 'crunch' | 'scream' | 'saw' | 'honk' | 'flush' | 'beep' | 'cannon' | 'sizzle';
 
 let ctx: AudioContext | null = null;
 
@@ -227,6 +228,47 @@ export function playSound(name: SoundName): void {
     case 'react':
       tone(c, 1046, t, 0.08, { type: 'triangle', volume: 0.12 });
       tone(c, 1568, t + 0.05, 0.12, { type: 'triangle', volume: 0.1 });
+      break;
+    case 'explode':
+      // Deep boom with a long rumbling tail.
+      noise(c, t, 1.2, 1800, 60, 1, 0.5);
+      tone(c, 110, t, 0.8, { type: 'sine', volume: 0.7, slideTo: 30 });
+      tone(c, 60, t, 0.5, { type: 'square', volume: 0.12, slideTo: 25 });
+      break;
+    case 'crunch':
+      // Bones snapping.
+      [0, 1, 2].forEach((i) => noise(c, t + i * 0.03, 0.05, 3000 - i * 600, 900, 0.6, 2));
+      tone(c, 180, t, 0.12, { type: 'square', volume: 0.08, slideTo: 70 });
+      break;
+    case 'scream':
+      // A falling cartoon 'aaaah'.
+      tone(c, 880, t, 0.9, { type: 'sawtooth', volume: 0.07, slideTo: 330 });
+      tone(c, 886, t, 0.9, { type: 'square', volume: 0.03, slideTo: 334 });
+      break;
+    case 'saw':
+      // Blade biting.
+      tone(c, 1400, t, 0.35, { type: 'sawtooth', volume: 0.06, slideTo: 900 });
+      noise(c, t, 0.3, 5000, 2500, 0.35, 3);
+      break;
+    case 'honk':
+      // Clown horn.
+      tone(c, 392, t, 0.18, { type: 'square', volume: 0.12 });
+      tone(c, 523, t + 0.2, 0.25, { type: 'square', volume: 0.12 });
+      break;
+    case 'flush':
+      noise(c, t, 1.1, 600, 2600, 0.55, 0.7);
+      noise(c, t + 0.3, 0.8, 2000, 300, 0.4, 0.8);
+      break;
+    case 'beep':
+      tone(c, 1760, t, 0.06, { type: 'square', volume: 0.07 });
+      tone(c, 1760, t + 0.12, 0.06, { type: 'square', volume: 0.07 });
+      break;
+    case 'cannon':
+      noise(c, t, 0.4, 2500, 200, 0.8, 0.6);
+      tone(c, 90, t, 0.4, { type: 'sine', volume: 0.5, slideTo: 40 });
+      break;
+    case 'sizzle':
+      noise(c, t, 0.9, 6000, 3000, 0.3, 0.8);
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>
