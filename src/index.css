@@ -494,3 +494,31 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .sf-paper, .sf-pop, .sf-leg-a, .sf-leg-b, .sf-step, .sf-rumble, .sf-wheel { animation: none; }
 }
+/* Secret Alliance */
+@keyframes sa-reveal {
+  from { transform: rotateY(180deg) scale(0.9); }
+  60% { transform: rotateY(-8deg) scale(1.04); }
+  to { transform: none; }
+}
+.sa-reveal { animation: sa-reveal 1.1s var(--ease-out-expo) both; }
+@keyframes sa-slam {
+  0% { opacity: 0; transform: translateY(-3em) scale(1.6) rotate(-8deg); }
+  60% { opacity: 1; transform: scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+.sa-slam { animation: sa-slam 0.8s var(--ease-spring) 0.9s both; }
+@keyframes sa-out {
+  0% { filter: none; transform: none; }
+  20% { transform: translateX(-0.15em) rotate(-2deg); }
+  40% { transform: translateX(0.15em) rotate(2deg); }
+  100% { filter: grayscale(1) brightness(0.6); transform: scale(0.96); }
+}
+.sa-out { animation: sa-out 1.2s ease-out both; }
+@keyframes sa-glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.sa-glow { animation: sa-glow 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sa-reveal, .sa-slam, .sa-out, .sa-glow { animation: none; }
+}
