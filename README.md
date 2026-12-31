@@ -350,8 +350,7 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   - 5–6 players: –, –, Next President, Eliminate, Eliminate.
   - 7–8 players: –, Investigate, Next President, Eliminate, Eliminate.
   - 9–10 players: Investigate, Investigate, Next President, Eliminate, Eliminate.
-  - Investigate shows the President only the player's **team** (Blue or Red), not whether they are
-    the Leader.
+  - Investigate secretly shows the President the player's role card: Blue, Red or Secret Leader.
   - Eliminated players' roles stay secret unless they were the Leader.
 - **Winning:** Blue wins with 5 Blue policies or by eliminating the Secret Leader. Red wins with
   6 Red policies.

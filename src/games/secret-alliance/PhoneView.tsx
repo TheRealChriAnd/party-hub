@@ -74,7 +74,7 @@ function Intel({ priv, player }: { priv: SaPrivateState; player: Lookup }) {
         return p ? (
           <div key={i.id} className="flex items-center gap-2 text-sm">
             <PlayerChip player={p} size="sm" />
-            <span className={i.team === 'blue' ? 'text-sky-300' : 'text-rose-300'}>{t.intelLine(i.team)}</span>
+            <span className={i.role === 'blue' ? 'text-sky-300' : 'text-rose-300'}>{t.intelLine(i.role)}</span>
           </div>
         ) : null;
       })}
@@ -290,7 +290,7 @@ function Turn({ state, priv, me, player, act }: { state: SaPublicState; priv: Sa
         <Big>
           <PlayerChip player={target} size="lg" />
           {intel ? (
-            <div className={`cc-win text-2xl font-bold ${intel.team === 'blue' ? 'text-sky-300' : 'text-rose-300'}`}>{t.intelLine(intel.team)}</div>
+            <div className={`cc-win text-2xl font-bold ${intel.role === 'blue' ? 'text-sky-300' : 'text-rose-300'}`}>{t.intelLine(intel.role)}</div>
           ) : (
             <div className="text-lg text-white/65">
               {power === 'investigate' ? t.investigated(pres?.name ?? '', target.name) : power === 'choose' ? t.chosen(target.name) : t.eliminated(target.name)}
