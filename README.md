@@ -23,6 +23,7 @@ and the TV, every phone and the word list follow it.
 | 📈 **Stock Fever** (*Aktiefeber*) | 2–6 | Race around the board buying companies, bank shares and funds. Be first to reach the target capital. |
 | 🛷 **Doodle Downhill** (*Klotterbacken*) | 1–12 | Draw a sled track on your phone that lands the stunt contract, then watch everyone's runs on the TV. |
 | 🎭 **Secret Alliance** (*Hemliga alliansen*) | 5–10 | A hidden-role game. The Alliance (blue) tries to pass 5 blue policies or find the Secret Leader; the Traitors (red) bluff their way to 6 red policies. |
+| 💥 **Wreck Rally** (*Kraschrallyt*) | 1–8 | Everyone races at once on ridiculous vehicles through saws, spikes and mines, using the phone as a gamepad. Cartoon gore included. |
 
 ## Run locally
 
@@ -369,6 +370,24 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   - Eliminations play a pistol-shot animation on the TV. The roles stay secret unless the player was the Leader.
 - **Winning:** the Alliance wins with 5 blue policies or by eliminating the Secret Leader. The
   Traitors win with 6 red policies.
+
+### Wreck Rally rules
+
+- **Real-time race:** everyone drives at the same time. The TV runs the physics
+  ([planck.js](https://piqnt.com/planck.js/)) and each phone becomes a landscape gamepad with Lean back,
+  Lean forward, Brake and Gas pads, plus Special, Eject and Respawn buttons.
+- **Vehicles** (each player picks one, and can change between races): Rocket Wheelchair (rocket
+  boost), Segway Sales Rep (jump), Shopping Cart (melon cannon), Mobility Scooter (drop a mine), Dad
+  Bike + Kid (yeet the kid), Ride-on Mower (wheelie hop), Office Chair (fire-extinguisher boost), Turbo
+  Toilet (flush jump) and Unicycle Clown (shock-wave honk).
+- **Courses:** Sunday Drive, The Meat Grinder, Big Air and Toxic Valley. They contain saws, spike pits,
+  crushers, wrecking balls, cannons, mines, exploding barrels, acid, boost pads and trampolines.
+- **Dying:** hard hits, hazards, rivals and their specials break the rider apart. Respawn on your
+  phone; the corpse and the stains stay on the course. The camera follows the leader, and anyone
+  who falls off-screen is brought back near the pack.
+- **Race end:** when everyone has finished, 20 s after the first finisher, or after 2:30.
+- **Points:** 10 / 7 / 5 / 4 / 3 / 2 for 1st–6th place, 1 for any other finisher, plus 2 per rival
+  you kill. Most points after 3, 5 or 7 races (set by the VIP) wins.
 
 ## Security & privacy
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
