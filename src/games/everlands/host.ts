@@ -6,7 +6,7 @@ import { generateMap, type GeneratedMap } from './maps';
 import { parseSave } from './save';
 import {
   CARDS, COSTS, DEFAULT_SOUND, FISH_ROLLS, MAX_PLAYERS, MIN_PLAYERS, PIECE_LIMITS, RESOURCES, SEAT_COLORS, TARGET_VP_OPTIONS, TERRAIN_RESOURCE,
-  autoSettlement, buildingVp, buildingYield, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
+  autoSettlement, planStarts, buildingVp, buildingYield, canBuildCity, canBuildMetropolis, canMoveRobberTo, canPlaceRoute, canPlaceSettlement, cleanHand, emptyHand, geometryFor, handTotal, hasCards,
   isCard, isResource, islandsAt, longestRoute, movableShips, tradeRates, validRoutes, victimsAt,
   type BoardView, type Building, type DevCard, type ElAction, type ElPrivateState, type ElPublicState, type Hand,
   type Card, type ElSave, type LogEntry, type Phase, type Piece, type Resource, type Route, type SeatPublic, type Settings, type Tile, type TradeOffer,
@@ -77,6 +77,8 @@ export class EverlandsHost implements GameHost {
   private seq = 0;
   private tradeSeq = 0;
   private placementOrder: number[] = [];
+  /** Feature autoPlace: each seat's two planned starting corners. */
+  private startPlan: [number, number][] | null = null;
   private placementStep = 0;
   private afterRobber: 'roll' | 'main' = 'main';
   private autoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -509,6 +511,7 @@ export class EverlandsHost implements GameHost {
     this.placement = { round: 1, auto: this.settings.features.autoPlace || this.fog || undefined };
     this.phase = 'placement';
     this.ctx.sound('start');
+    this.startPlan = this.placement.auto ? planStarts(this.draftView(), n, this.random) : null;
     if (this.placement.auto) this.scheduleAuto(AUTO_FIRST_MS);
     return true;
   }
@@ -645,7 +648,9 @@ export class EverlandsHost implements GameHost {
   /** One village of the automatic starting draft; reschedules itself until placement is over. */
   private autoStep(): void {
     if (this.phase !== 'placement' || !this.placement?.auto) return;
-    const v = autoSettlement(this.draftView(), this.current, this.random);
+    const view = this.draftView();
+    const planned = this.startPlan?.[this.current]?.[this.placement.round - 1];
+    const v = planned !== undefined && canPlaceSettlement(view, this.current, planned, true) ? planned : autoSettlement(view, this.current, this.random);
     if (v === undefined) this.advancePlacement();
     else this.placeSettlement(this.current, v);
     this.ctx.update();

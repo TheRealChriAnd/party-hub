@@ -20,11 +20,11 @@ export const FEATURES: Feature[] = [
     text: {
       en: {
         name: 'Auto-placed start',
-        description: 'The starting villages are placed for everyone in a fair draft, so the game starts right away.',
+        description: "The starting villages are placed for everyone, each player's two close together and every start about equally good, so the game starts right away.",
       },
       sv: {
         name: 'Automatisk start',
-        description: 'Startbyarna placeras åt alla i en rättvis turordning, så spelet kommer igång direkt.',
+        description: 'Startbyarna placeras åt alla, varje spelares två nära varandra och alla starter ungefär lika bra, så spelet kommer igång direkt.',
       },
     },
   },
@@ -76,11 +76,11 @@ export const FEATURES: Feature[] = [
     text: {
       en: {
         name: 'Metropolis',
-        description: 'Upgrade a city to a metropolis for 1 timber, 1 clay, 2 grain and 3 ore. A metropolis collects 3 cards per roll and is worth 3 points. Max 3 per player.',
+        description: 'Upgrade a city to a metropolis for the cost of a village plus a city (1 timber, 1 clay, 1 wool, 3 grain and 3 ore). A metropolis collects 3 cards per roll and is worth 3 points. Max 3 per player.',
       },
       sv: {
         name: 'Metropol',
-        description: 'Uppgradera en stad till en metropol för 1 trä, 1 lera, 2 säd och 3 malm. En metropol ger 3 kort per slag och är värd 3 poäng. Max 3 per spelare.',
+        description: 'Uppgradera en stad till en metropol för kostnaden av en by plus en stad (1 trä, 1 lera, 1 ull, 3 säd och 3 malm). En metropol ger 3 kort per slag och är värd 3 poäng. Max 3 per spelare.',
       },
     },
   },

@@ -56,7 +56,8 @@ export const COSTS: Record<Piece, Partial<Hand>> = {
   ship: { timber: 1, wool: 1 },
   settlement: { timber: 1, clay: 1, wool: 1, grain: 1 },
   city: { grain: 2, ore: 3 },
-  metropolis: { timber: 1, clay: 1, grain: 2, ore: 3 },
+  /** A village plus a city. */
+  metropolis: { timber: 1, clay: 1, wool: 1, grain: 3, ore: 3 },
   dev: { wool: 1, grain: 1, ore: 1 },
 };
 
@@ -521,4 +522,108 @@ export function autoSettlement(view: BoardView, seat: number, random: () => numb
     }
   }
   return pickBest(validSettlements(view, seat, true), (v) => spotValue(view, v, have) + random() * 1.5);
+}
+
+/** Corners reachable from `from` within `max` road steps over land, with their distance. */
+function roadDistances(view: BoardView, from: number, max: number): Map<number, number> {
+  const geo = geometryFor(view.tiles);
+  const dist = new Map([[from, 0]]);
+  let frontier = [from];
+  for (let d = 1; d <= max; d++) {
+    const next: number[] = [];
+    for (const v of frontier) {
+      for (const e of geo.vertices[v].edges) {
+        const edge = geo.edges[e];
+        if (!landAt(view, edge.hexes)) continue;
+        const u = edge.v[0] === v ? edge.v[1] : edge.v[0];
+        if (dist.has(u)) continue;
+        dist.set(u, d);
+        next.push(u);
+      }
+    }
+    frontier = next;
+  }
+  return dist;
+}
+
+const PAIR_MAX_STEPS = 4;
+
+/**
+ * Plans every seat's two starting villages for the automatic draft: each pair sits within a few
+ * road steps over land, no two players share a tile, and the chosen pairs are as even in value as
+ * possible. The weakest pair goes to seat 0, who plays first. Returns null if no plan fits.
+ */
+export function planStarts(view: BoardView, seats: number, random: () => number): [number, number][] | null {
+  const geo = geometryFor(view.tiles);
+  const valid = validSettlements(view, 0, true);
+  const resourcesAt = (v: number) => new Set(geo.vertices[v].hexes.flatMap((h) => TERRAIN_RESOURCE[view.tiles[h].terrain] ?? []));
+  const pairs: { v: number; u: number; value: number }[] = [];
+  const validSet = new Set(valid);
+  for (const v of valid) {
+    const first = spotValue(view, v);
+    const have = resourcesAt(v);
+    for (const [u, d] of roadDistances(view, v, PAIR_MAX_STEPS)) {
+      if (d < 2 || u < v || !validSet.has(u)) continue;
+      pairs.push({ v, u, value: first + spotValue(view, u, have) + random() * 1.5 });
+    }
+  }
+  pairs.sort((a, b) => b.value - a.value);
+
+  const pick = (from: number, shareTiles: boolean) => {
+    const taken: number[] = [];
+    const hexes = new Set<number>();
+    const chosen: typeof pairs = [];
+    for (let i = from; i < pairs.length && chosen.length < seats; i++) {
+      const p = pairs[i];
+      const corners = [p.v, p.u];
+      const near = (c: number) => taken.some((t) => t === c || geo.vertices[t].neighbours.includes(c));
+      if (corners.some(near)) continue;
+      if (!shareTiles && corners.some((c) => geo.vertices[c].hexes.some((h) => hexes.has(h)))) continue;
+      chosen.push(p);
+      taken.push(...corners);
+      if (!shareTiles) corners.forEach((c) => geo.vertices[c].hexes.forEach((h) => hexes.add(h)));
+    }
+    return chosen.length === seats ? chosen : null;
+  };
+
+  const conflicts = (p: (typeof pairs)[number], others: typeof pairs, shareTiles: boolean) =>
+    others.some((o) => [o.v, o.u].some((t) => [p.v, p.u].some((c) => t === c || geo.vertices[t].neighbours.includes(c)
+      || (!shareTiles && geo.vertices[t].hexes.some((h) => geo.vertices[c].hexes.includes(h))))));
+  const spreadOf = (set: typeof pairs) => Math.max(...set.map((p) => p.value)) - Math.min(...set.map((p) => p.value));
+  const scoreOf = (set: typeof pairs) => set.reduce((s, p) => s + p.value, 0) / set.length - spreadOf(set) * 2;
+
+  /** Evens out a plan: lift the weakest pair, or swap out the strongest so the weakest gets room. */
+  const improve = (start: typeof pairs, shareTiles: boolean) => {
+    let set = [...start];
+    let best = set;
+    for (let round = 0; round < 40 && spreadOf(set) > 1; round++) {
+      const sorted = [...set].sort((a, b) => a.value - b.value);
+      const low = sorted[0];
+      const high = sorted[sorted.length - 1];
+      const rest = set.filter((p) => p !== low);
+      const lift = pairs.find((p) => p.value <= high.value && p.value > low.value && !conflicts(p, rest, shareTiles));
+      if (lift) set = [...rest, lift];
+      else {
+        const keep = set.filter((p) => p !== high);
+        const lower = pairs.find((p) => p.value < high.value && p.value >= low.value && p !== high && !conflicts(p, keep, shareTiles));
+        if (!lower) break;
+        set = [...keep, lower];
+      }
+      if (scoreOf(set) > scoreOf(best)) best = set;
+    }
+    return best;
+  };
+
+  for (const shareTiles of [false, true]) {
+    let best: typeof pairs | null = null;
+    // Skipping the very best pairs can give a much more even spread; weigh evenness over raw value.
+    for (let from = 0; from < Math.min(pairs.length, 20); from++) {
+      const chosen = pick(from, shareTiles);
+      if (!chosen) break;
+      const better = improve(chosen, shareTiles);
+      if (!best || scoreOf(better) > scoreOf(best)) best = better;
+    }
+    if (best) return best.sort((a, b) => a.value - b.value).map((p) => [p.v, p.u]);
+  }
+  return null;
 }
