@@ -3,6 +3,7 @@ import { inkOf, simulate, Sim, type Course, type Stroke } from './physics';
 import { eraseCircle, eraseStrokes, finishStroke } from './geometry';
 import { LEVELS, pickLevels } from './levels';
 import { scoreRun } from './rules';
+import { VEHICLE_IDS, type VehicleId } from './vehicles';
 import solutions from './solutions.json';
 
 const SOLS = solutions as Record<string, number[][]>;
@@ -70,6 +71,53 @@ describe('Doodle Downhill physics', () => {
     expect(res.status).toBe('goal');
     expect(res.front + res.back).toBe(0);
   });
+  describe('props and vehicles', () => {
+    // Just the start ramp: the sled flies off its end and drops towards the floor.
+    const ramp: Course = { ...LEVELS[0], ground: [LEVELS[0].ground[0]], props: [] };
+    const run = (course: Course, frames: number, vehicle?: VehicleId) => {
+      const sim = new Sim(course, [], vehicle);
+      const events: string[] = [];
+      for (let i = 0; i < frames && sim.status === 'running'; i++) {
+        sim.step();
+        events.push(...sim.events.map((e) => e.type));
+      }
+      return { sim, events };
+    };
+
+    it('throws the sled back up from a trampoline', () => {
+      const sim = new Sim({ ...ramp, bouncers: [[0, 800, 1600, 800]] }, []);
+      while (sim.status === 'running' && !sim.events.some((e) => e.type === 'bounce')) sim.step();
+      expect(sim.status).toBe('running');
+      // The skis may land one after the other; soon the whole sled is flying back up.
+      let up = 0;
+      for (let i = 0; i < 10; i++) {
+        sim.step();
+        up = Math.min(up, sim.velocity()[1]);
+      }
+      expect(up).toBeLessThan(-450);
+    });
+
+    it('lifts the sled in an updraft', () => {
+      const plain = run(ramp, 90).sim;
+      const fan = run({ ...ramp, fans: [{ x: 0, y: 0, w: 1600, h: 900 }] }, 90).sim;
+      expect(fan.mid()[1]).toBeLessThan(plain.mid()[1] - 100);
+    });
+
+    it('kicks the sled forward once per boost pad', () => {
+      const plain = run(ramp, 20).sim;
+      const pad = run({ ...ramp, pads: [LEVELS[0].ground[0]] }, 20);
+      expect(pad.events.filter((e) => e === 'pad')).toHaveLength(1);
+      expect(pad.sim.speed()).toBeGreaterThan(plain.speed() + 200);
+    });
+
+    it('rides differently but deterministically with each vehicle', () => {
+      const level = LEVELS[0];
+      const results = VEHICLE_IDS.map((v) => simulate(level, strokesOf(level.id), v));
+      VEHICLE_IDS.forEach((v, i) => expect(simulate(level, strokesOf(level.id), v)).toEqual(results[i]));
+      expect(new Set(results.map((r) => r.frames)).size).toBeGreaterThan(1);
+    });
+  });
+
   it('crashes or falls without a track', () => {
     expect(simulate(LEVELS[0], []).status).not.toBe('goal');
   });

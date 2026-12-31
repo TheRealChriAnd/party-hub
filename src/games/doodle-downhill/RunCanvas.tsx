@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { playSound } from '../../core/sound';
 import { FPS, Sim, type RunResult, type Stroke } from './physics';
 import type { Level } from './levels';
-import { applyView, drawRider, drawScene, Effects, fitView, type View } from './render';
+import { Ragdoll, type Impact } from './ragdoll';
+import { applyView, drawFanWind, drawRagdoll, drawRider, drawScene, Effects, fitView, type View } from './render';
+import { Splatter } from './splatter';
+import type { VehicleId } from './vehicles';
 
 export interface Hud {
   front: number;
@@ -15,6 +18,10 @@ export interface Hud {
 }
 
 const START_HUD: Hud = { front: 0, back: 0, pendingFront: 0, pendingBack: 0, status: 'running', lost: 0 };
+
+/** Real-time slow motion after a crash. */
+const SLOWMO_MS = 800;
+const SLOWMO = 0.35;
 
 /** Keeps a canvas at its element's size (capped pixel ratio keeps old Chromecasts smooth). */
 function fit(canvas: HTMLCanvasElement, maxDpr: number) {
@@ -34,7 +41,7 @@ function fit(canvas: HTMLCanvasElement, maxDpr: number) {
  * `startAt` is when frame 0 happens on `clock`; before that the sled waits at the start. `null` shows the scene only.
  */
 export function RunCanvas({
-  level, strokes, color, startAt, clock, sounds = true, loopAfter, onHud, labels, view, className = '',
+  level, strokes, color, startAt, clock, sounds = true, loopAfter, onHud, labels, view, className = '', vehicle = 'classic', splatter, name,
 }: {
   level: Level;
   strokes: readonly Stroke[];
@@ -49,12 +56,17 @@ export function RunCanvas({
   /** Custom world → canvas mapping (in CSS pixels); defaults to fitting the whole world. */
   view?: (w: number, h: number) => View;
   className?: string;
+  vehicle?: VehicleId;
+  /** Crash marks shared between runs (the TV keeps them for a whole round). Without one, each run starts clean. */
+  splatter?: Splatter;
+  /** Written on the tombstone after a wipeout. */
+  name?: string;
 }) {
   const staticRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ onHud, labels, sounds, view, color });
+  const props = useRef({ onHud, labels, sounds, view, color, name });
   useEffect(() => {
-    props.current = { onHud, labels, sounds, view, color };
+    props.current = { onHud, labels, sounds, view, color, name };
   });
 
   // Static layer: redrawn when the level, track or size changes.
@@ -79,8 +91,18 @@ export function RunCanvas({
   useEffect(() => {
     const canvas = liveRef.current;
     if (!canvas) return;
-    let sim = new Sim(level, strokes);
+    let sim = new Sim(level, strokes, vehicle);
     const fx = new Effects();
+    fx.vehicle = vehicle;
+    fx.reset(level.props);
+    fx.probe = (x, y, r) => sim.probe(x, y, r);
+    const marks = splatter ?? new Splatter();
+    const own = splatter ? null : marks;
+    let ragdoll: Ragdoll | null = null;
+    let slowUntil = 0;
+    let lastImpact: Impact | null = null;
+    let lastSplat = 0;
+    let tagged = false;
     let hud = START_HUD;
     let origin = startAt;
     let endedAt = 0;
@@ -102,8 +124,12 @@ export function RunCanvas({
       last = t;
       const now = clock();
       if (origin != null && loopAfter != null && sim.status !== 'running' && endedAt && now - endedAt > loopAfter) {
-        sim = new Sim(level, strokes);
-        fx.reset();
+        sim = new Sim(level, strokes, vehicle);
+        fx.reset(level.props);
+        own?.clear();
+        ragdoll = null;
+        lastImpact = null;
+        tagged = false;
         origin = now + 600;
         endedAt = 0;
         report(START_HUD);
@@ -116,7 +142,11 @@ export function RunCanvas({
         steps++;
         // Catching up after a hiccup or joining late: skip the noise and particles.
         const live = target - sim.frame < 6;
-        if (live) fx.trail(sim);
+        if (live) {
+          if (fx.trail(sim) === 'duck' && audible && sim.frame % 90 === 0) playSound('quack');
+          if (fx.hitProps(sim) && audible) playSound('pop');
+          if (sim.frame === 1 && vehicle === 'wheelchair' && audible) playSound('rocket');
+        }
         let lost = 0;
         for (const e of sim.events) {
           const [mx, my] = sim.mid();
@@ -129,12 +159,25 @@ export function RunCanvas({
             if (live && e.front + e.back > 0) {
               fx.burst(mx, my, ['#fbbf24', '#fde68a', tint], 26, 300);
               if (audible) playSound('star');
+            } else if (live && vehicle === 'cart' && audible) playSound('rattle');
+          } else if (e.type === 'bounce') {
+            if (live) {
+              fx.burst(mx, my + 6, ['#f472b6', '#fbcfe8'], 14, 260);
+              if (audible) playSound('boing');
+            }
+          } else if (e.type === 'pad') {
+            if (live) {
+              fx.burst(mx, my, ['#22d3ee', '#ecfeff'], 18, 300);
+              if (audible) playSound(vehicle === 'wheelchair' ? 'rocket' : 'zoom');
             }
           } else if (e.type === 'crash') {
             lost = e.lost;
+            // The rider flies off in slow motion; from here on it's only for show.
+            ragdoll = new Ragdoll(sim);
             if (live) {
               fx.crash(sim);
-              if (audible) playSound('crash');
+              slowUntil = t + SLOWMO_MS;
+              if (audible) playSound('wipeout');
             }
           } else if (e.type === 'goal') {
             if (live) {
@@ -147,7 +190,23 @@ export function RunCanvas({
         // A crash reports how many flips were still in the air.
         report({ front: sim.front, back: sim.back, pendingFront: sim.pendingFront, pendingBack: sim.pendingBack, status: sim.status, lost: lost || hud.lost });
       }
-      fx.update(dt);
+      const slow = t < slowUntil ? SLOWMO : 1;
+      fx.update(dt * slow);
+      if (ragdoll && !ragdoll.settled) {
+        ragdoll.step(dt * slow, (hit) => {
+          lastImpact = hit;
+          marks.splat(hit.x, hit.y, hit.nx, hit.ny, hit.speed);
+          if (hit.slide > 220) marks.skid(hit.x, hit.y, hit.nx, hit.ny, Math.min(120, hit.slide * 0.12));
+          if (props.current.sounds && t - lastSplat > 140) {
+            lastSplat = t;
+            playSound('splat');
+          }
+        });
+        if (ragdoll.settled && !tagged && lastImpact && props.current.name) {
+          tagged = true;
+          marks.tag(lastImpact.x, lastImpact.y, lastImpact.nx, lastImpact.ny, props.current.name, tint);
+        }
+      }
 
       const resized = fit(canvas, 1.5);
       const g = canvas.getContext('2d');
@@ -155,7 +214,7 @@ export function RunCanvas({
       const dpr = canvas.width / Math.max(1, canvas.clientWidth);
       const v = props.current.view?.(canvas.clientWidth, canvas.clientHeight) ?? fitView(canvas.clientWidth, canvas.clientHeight);
       // Nothing moves while the sled waits or after the effects settle: skip redrawing (saves battery on phones).
-      const busy = (origin != null && sim.status === 'running') || fx.particles.length > 0 || fx.popups.length > 0 || fx.shake > 0 || fx.pieces.some((p) => p.y < 1200);
+      const busy = (origin != null && sim.status === 'running') || fx.busy || (ragdoll != null && !ragdoll.settled) || !!level.fans?.length;
       const key = `${v.scale},${v.x},${v.y}`;
       if (!busy && !resized && drawn === key) return;
       drawn = key;
@@ -167,12 +226,15 @@ export function RunCanvas({
         x: v.x * dpr + (shake ? (Math.random() - 0.5) * shake * dpr : 0),
         y: v.y * dpr + (shake ? (Math.random() - 0.5) * shake * dpr : 0),
       });
-      fx.draw(g, tint);
-      if (sim.status !== 'crash' && sim.status !== 'fell') drawRider(g, sim, tint, t / 1000);
+      marks.draw(g);
+      drawFanWind(g, level.fans, t / 1000);
+      fx.draw(g);
+      if (ragdoll) drawRagdoll(g, ragdoll, vehicle, tint, t / 1000);
+      else if (sim.status !== 'fell') drawRider(g, sim, tint, t / 1000);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [level, strokes, startAt, clock, loopAfter]);
+  }, [level, strokes, startAt, clock, loopAfter, vehicle, splatter]);
 
   return (
     <div className={`relative ${className}`}>

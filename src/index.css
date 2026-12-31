@@ -574,3 +574,18 @@ button:disabled {
   .sa-reveal, .sa-slam, .sa-out, .sa-glow, .sa-gun-in, .sa-gun, .sa-hit, .sa-late { animation: none; }
   .sa-hole { animation: none; opacity: 1; }
 }
+/* Doodle Downhill: crowd reactions rising up the TV. */
+@keyframes dd-react {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  12% { opacity: 1; transform: translate(calc(var(--dx) * 0.2), -8vh) scale(1.15); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), -55vh) scale(0.9); }
+}
+@keyframes dd-react-fade {
+  0%, 100% { opacity: 0; }
+  15%, 70% { opacity: 1; }
+}
+.dd-react { opacity: 0; animation: dd-react 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .dd-react { animation-name: dd-react-fade; }
+}

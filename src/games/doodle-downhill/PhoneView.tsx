@@ -10,10 +10,15 @@ import { eraseStrokes, finishStroke, smooth } from './geometry';
 import { levelById, type Level } from './levels';
 import { inkOf, polyLength, WORLD_H, WORLD_W, type Stroke } from './physics';
 import { applyView, fitView, type View } from './render';
-import { DRAW_OPTIONS, MAX_POINTS, MAX_STROKES, ROUND_OPTIONS, scoreRun, type DdAction, type DdPrivateState, type DdPublicState, type Settings } from './rules';
+import {
+  DRAW_OPTIONS, INTRO_MS, MAX_POINTS, MAX_STROKES, REACTIONS, ROUND_OPTIONS, scoreRun, styleOf, STYLE_POINTS,
+  type DdAction, type DdPrivateState, type DdPublicState, type Settings,
+} from './rules';
 import { RunCanvas, type Hud } from './RunCanvas';
 import { STRINGS } from './strings';
 import { Contract } from './Contract';
+import { isVehicle, VEHICLE_IDS, type VehicleId } from './vehicles';
+import { REACTION_COLORS, REACTION_ICONS, VehicleIcon } from './VehicleIcon';
 
 function Big({ children }: { children: ReactNode }) {
   return <div className="animate-enter flex flex-1 flex-col items-center justify-center gap-4 text-center">{children}</div>;
@@ -118,7 +123,48 @@ function snapEnds(pts: number[], targets: number[][]) {
 
 const toStroke = (pts: number[], boost: boolean): Stroke => (boost ? { pts, boost } : { pts });
 
-const draftKey = (round: number, levelId: string) => `dd-draft:${round}:${levelId}`;
+const DRAFT = 'dd-draft:';
+const draftKey = (match: number, round: number, levelId: string) => `${DRAFT}${match}:${round}:${levelId}`;
+
+/** Drops drafts from earlier games. */
+function purgeDrafts(match: number) {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const k = sessionStorage.key(i);
+    if (k?.startsWith(DRAFT) && !k.startsWith(`${DRAFT}${match}:`)) sessionStorage.removeItem(k);
+  }
+}
+
+const VEHICLE_KEY = 'dd-vehicle';
+
+function loadVehicle(): VehicleId {
+  try {
+    const v = localStorage.getItem(VEHICLE_KEY);
+    return isVehicle(v) ? v : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
+
+function VehiclePicker({ value, color, onPick }: { value: VehicleId; color: string; onPick: (v: VehicleId) => void }) {
+  const t = useT(STRINGS);
+  return (
+    <div className="animate-enter-scale absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-md flex-col gap-1 rounded-2xl border border-white/10 bg-zinc-900/95 p-2 shadow-xl">
+      <div className="eyebrow px-1">{t.vehicle}</div>
+      <div className="grid max-h-[55vh] gap-1 overflow-y-auto">
+        {VEHICLE_IDS.map((id) => (
+          <button key={id} onClick={() => onPick(id)} aria-pressed={id === value}
+            className={`flex items-center gap-3 rounded-xl border px-2 py-1 text-left transition-colors ${id === value ? 'border-accent/50 bg-accent/10' : 'border-transparent active:bg-white/10'}`}>
+            <VehicleIcon id={id} color={color} className="size-11 shrink-0" />
+            <span className="flex flex-col">
+              <span className={`text-sm font-semibold ${id === value ? 'text-accent-soft' : ''}`}>{t.vehicles[id]}</span>
+              <span className="text-xs text-white/55">{t.traits[id]}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function loadDraft(key: string): Stroke[] {
   try {
@@ -129,10 +175,24 @@ function loadDraft(key: string): Stroke[] {
   }
 }
 
-function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; level: Level; color: string; act: (a: DdAction) => void; tvNow: () => number }) {
+function Studio({ state, level, color, name, act, tvNow }: { state: DdPublicState; level: Level; color: string; name: string; act: (a: DdAction) => void; tvNow: () => number }) {
   const t = useT(STRINGS);
-  const key = draftKey(state.round, level.id);
-  const [strokes, setStrokes] = useState<Stroke[]>(() => loadDraft(key));
+  const key = draftKey(state.match, state.round, level.id);
+  const [strokes, setStrokes] = useState<Stroke[]>(() => {
+    purgeDrafts(state.match);
+    return loadDraft(key);
+  });
+  const [vehicle, setVehicle] = useState<VehicleId>(loadVehicle);
+  const [picking, setPicking] = useState(false);
+  const pickVehicle = (v: VehicleId) => {
+    setVehicle(v);
+    setPicking(false);
+    try {
+      localStorage.setItem(VEHICLE_KEY, v);
+    } catch {
+      // Private mode: the choice just isn't remembered.
+    }
+  };
   const [mode, setMode] = useState<'line' | 'boost' | 'erase'>('line');
   const boost = mode === 'boost';
   /** Earlier versions of the drawing, for Undo. */
@@ -143,7 +203,7 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
   const [inkOut, setInkOut] = useState(false);
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
   const pen = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ strokes, cam, submitted: false });
+  const live = useRef({ strokes, cam, submitted: false, vehicle });
   /** Replaces the drawing and remembers the old one for Undo. */
   const commit = (next: Stroke[], before = live.current.strokes) => {
     if (next === before) return;
@@ -161,7 +221,8 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
   useEffect(() => {
     live.current.strokes = strokes;
     live.current.cam = cam;
-  }, [strokes, cam]);
+    live.current.vehicle = vehicle;
+  }, [strokes, cam, vehicle]);
   const now = useNow(250, tvNow);
   const left = secondsLeft(state.drawEndsAt, now);
   const used = inkOf(strokes);
@@ -181,7 +242,7 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     if (live.current.submitted) return;
     live.current.submitted = true;
     navigator.vibrate?.(40);
-    act({ type: 'SUBMIT', strokes: live.current.strokes });
+    act({ type: 'SUBMIT', strokes: live.current.strokes, vehicle: live.current.vehicle });
   }, [act]);
 
   // Hand in whatever is drawn just before the clock runs out.
@@ -419,7 +480,7 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
       )}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <RunCanvas level={level} strokes={strokes} color={color} startAt={testAt} clock={Date.now} onHud={setHud} view={view}
-          labels={{ flip: t.plusFlip }} className="size-full" />
+          labels={{ flip: t.plusFlip }} vehicle={vehicle} name={name} className="size-full" />
         <canvas ref={pen} className="absolute inset-0 size-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
         {strokes.length === 0 && !testing && (
           <div className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit max-w-[90%] rounded-xl bg-zinc-950/80 px-3 py-1.5 text-center text-xs text-white/70">
@@ -435,8 +496,14 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
             {estimate != null && <span className="text-white/70 tabular-nums">{t.estimate(estimate)}</span>}
           </div>
         )}
+        {picking && !testing && <VehiclePicker value={vehicle} color={color} onPick={pickVehicle} />}
       </div>
-      <div className="flex items-center gap-1 px-2 py-1">
+      {/* Wraps on narrow screens so Test and Hand in never end up off-screen. */}
+      <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+        <button className={`${tool} py-0 ${picking ? 'bg-white/10 text-white' : ''}`} onClick={() => setPicking((p) => !p)} disabled={testing}
+          aria-label={`${t.vehicle}: ${t.vehicles[vehicle]}`} title={t.vehicles[vehicle]}>
+          <VehicleIcon id={vehicle} color={color} className="size-9" />
+        </button>
         <div className="flex rounded-xl border border-white/10 p-0.5">
           <button className={`${tool} ${mode === 'line' ? 'bg-white/10 text-white' : ''}`} onClick={() => setMode('line')} disabled={testing}>
             <Pencil className="size-4" /> {t.pen}
@@ -513,13 +580,16 @@ export default function DoodleDownhillPhone({ state, privateState, lobby, me, se
           </Big>
         );
       }
-      return <Studio key={`${state.round}-${level.id}`} state={state} level={level} color={playerColor(me.colorIdx)} act={act} tvNow={tvNow} />;
+      return <Studio key={`${state.match}-${state.round}-${level.id}`} state={state} level={level} color={playerColor(me.colorIdx)} name={me.name} act={act} tvNow={tvNow} />;
     }
 
     case 'showcase': {
       const run = state.runs[state.runIndex];
       const mineAt = state.runs.findIndex((r) => r.playerId === me.id);
       const mine = mineAt >= 0 && mineAt < state.runIndex ? state.runs[mineAt] : null;
+      const canReact = !!run && run.playerId !== me.id && now >= state.runStartsAt + INTRO_MS;
+      const myReaction = run?.votes[me.id];
+      const MyIcon = myReaction ? REACTION_ICONS[myReaction] : null;
       return (
         <Big>
           <IconBadge gold={run?.playerId === me.id}><Tv className="size-8" strokeWidth={1.75} /></IconBadge>
@@ -528,7 +598,29 @@ export default function DoodleDownhillPhone({ state, privateState, lobby, me, se
           {mine && (
             <div className="animate-enter-scale flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2">
               <Flag className={`size-4 ${mine.result.status === 'goal' ? 'text-good' : 'text-white/40'}`} />
-              {t.status[mine.result.status]} · <span className="font-semibold text-accent tabular-nums">+{mine.score.total}</span>
+              {t.status[mine.result.status]} · <span className="font-semibold text-accent tabular-nums">+{mine.score.total + styleOf(mine)}</span>
+            </div>
+          )}
+          {canReact && myReaction && MyIcon && (
+            <div className="animate-enter-scale flex items-center gap-2 text-white/70">
+              <MyIcon className={`size-5 ${REACTION_COLORS[myReaction]}`} /> {t.reacted}
+            </div>
+          )}
+          {canReact && !myReaction && (
+            <div className="animate-enter flex w-full max-w-sm flex-col gap-2">
+              <div className="eyebrow">{t.react}</div>
+              {REACTIONS.map((r) => {
+                const Icon = REACTION_ICONS[r];
+                return (
+                  <button key={r} className="btn btn-secondary justify-start px-4 py-3.5 text-base" onClick={() => {
+                    navigator.vibrate?.(15);
+                    act({ type: 'REACT', reaction: r });
+                  }}>
+                    <Icon className={`size-6 ${REACTION_COLORS[r]}`} /> {t.reactions[r]}
+                    <span className="ml-auto text-sm text-white/45 tabular-nums">+{STYLE_POINTS}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
           <div className="text-white/45">{t.yourScore(score)}</div>

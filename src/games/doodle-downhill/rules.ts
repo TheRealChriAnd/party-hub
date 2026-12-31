@@ -1,5 +1,6 @@
 import { inkOf, WORLD_H, WORLD_W, type RunResult, type Stroke } from './physics';
 import type { Level } from './levels';
+import type { VehicleId } from './vehicles';
 
 export type Phase = 'setup' | 'drawing' | 'showcase' | 'roundEnd' | 'gameOver';
 
@@ -26,6 +27,14 @@ export const INTRO_MS = 2500;
 export const OUTRO_MS = 2800;
 /** A run that never gets going is cut short. */
 export const EMPTY_RUN_MS = 1500;
+/** Extra time after a crash for the rider to tumble (slow motion included). */
+export const CRASH_MS = 2800;
+
+/** Crowd reactions: every spectator may give each run one, worth style points to the rider. */
+export const REACTIONS = ['clean', 'chaos', 'wipeout'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+export const STYLE_POINTS = 25;
+export const isReaction = (v: unknown): v is Reaction => typeof v === 'string' && (REACTIONS as readonly string[]).includes(v);
 
 export const POINTS = { flip: 100, extraFlip: 50, goal: 150, ink: 50, contract: 100 };
 
@@ -92,11 +101,19 @@ export interface PublicRun {
   ink: number;
   /** Milliseconds from the start of the run (after the intro) to its end. */
   ms: number;
+  vehicle: VehicleId;
+  /** Crowd reactions so far, by voter. */
+  votes: Record<string, Reaction>;
 }
+
+/** Style points from the crowd. */
+export const styleOf = (run: PublicRun): number => Object.keys(run.votes).length * STYLE_POINTS;
 
 export interface DdPublicState {
   phase: Phase;
   settings: Settings;
+  /** Changes every new game, so phones don't bring back drafts from an earlier one. */
+  match: number;
   /** 1-based. */
   round: number;
   levelId: string | null;
@@ -124,7 +141,9 @@ export interface DdPrivateState {
 export type DdAction =
   | { type: 'SET_SETTINGS'; settings: Partial<Settings> }
   | { type: 'BEGIN' }
-  | { type: 'SUBMIT'; strokes: Stroke[] }
+  | { type: 'SUBMIT'; strokes: Stroke[]; vehicle?: VehicleId }
+  /** A spectator reacts to the run being shown. */
+  | { type: 'REACT'; reaction: Reaction }
   | { type: 'UNSUBMIT' }
   /** VIP: stop waiting for the slow ones. */
   | { type: 'HURRY' }
@@ -135,4 +154,4 @@ export type DdAction =
 
 /** How long a run takes in the showcase, intro and outro included. */
 export const runLength = (run: PublicRun): number =>
-  INTRO_MS + (run.strokes.length === 0 ? EMPTY_RUN_MS : run.ms) + OUTRO_MS;
+  INTRO_MS + (run.strokes.length === 0 ? EMPTY_RUN_MS : run.ms) + (run.result.status === 'crash' ? CRASH_MS : 0) + OUTRO_MS;
