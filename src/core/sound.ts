@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash';
 
 let ctx: AudioContext | null = null;
 
@@ -42,6 +42,32 @@ function tone(
   osc.connect(gain).connect(c.destination);
   osc.start(start);
   osc.stop(start + duration + 0.05);
+}
+
+let noiseBuf: AudioBuffer | null = null;
+
+/** A burst of filtered white noise whose filter sweeps from `from` to `to` Hz (wind, impacts). */
+function noise(c: AudioContext, start: number, duration: number, from: number, to: number, volume: number, q = 1.2): void {
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const filter = c.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = q;
+  filter.frequency.setValueAtTime(from, start);
+  filter.frequency.exponentialRampToValueAtTime(to, start + duration);
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + duration * 0.35);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  src.connect(filter).connect(gain).connect(c.destination);
+  src.start(start);
+  src.stop(start + duration + 0.05);
 }
 
 export function playSound(name: SoundName): void {
@@ -135,6 +161,17 @@ export function playSound(name: SoundName): void {
       // Card flick off the deck, then a soft mystic shimmer.
       tone(c, 1800, t, 0.07, { type: 'square', volume: 0.04, slideTo: 600 });
       [659, 831, 988, 1319].forEach((f, i) => tone(c, f, t + 0.12 + i * 0.07, 0.45, { type: 'triangle', volume: 0.1 }));
+      break;
+    case 'whoosh':
+      // Air rushing past during a flip.
+      noise(c, t, 0.45, 400, 2400, 0.5, 0.9);
+      tone(c, 260, t, 0.35, { type: 'sine', volume: 0.05, slideTo: 520 });
+      break;
+    case 'crash':
+      // Thud into the snow, then scattering debris.
+      tone(c, 140, t, 0.35, { type: 'sine', volume: 0.5, slideTo: 45 });
+      noise(c, t, 0.6, 1800, 220, 0.7, 0.7);
+      tone(c, 90, t + 0.05, 0.4, { type: 'square', volume: 0.06, slideTo: 50 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>
