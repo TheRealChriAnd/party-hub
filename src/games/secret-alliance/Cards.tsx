@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Bird, Flame, Landmark, Search, Skull, Trophy, VenetianMask } from 'lucide-react';
+import { Crown, Landmark, Search, Skull, Trophy, VenetianMask, type LucideProps } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import { BLUE_TO_WIN, MAX_REJECTIONS, type Policy, type Power, type Role, type SaPublicState } from './rules';
 import { STRINGS } from './strings';
@@ -9,8 +9,19 @@ const FACE: Record<Policy, string> = {
   red: 'border-rose-300/40 bg-[radial-gradient(circle_at_30%_15%,rgb(253_164_175/0.5),transparent_55%),linear-gradient(160deg,#dc2626,#450a0a)] shadow-[0_0.8em_2em_-1em_rgb(220_38_38/0.9)]',
 };
 
+/** A burning torch – the Alliance's emblem (lucide has none). */
+export function Torch({ className = '', strokeWidth = 1.75 }: Pick<LucideProps, 'className' | 'strokeWidth'>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 1.8c2.3 2.1 3.6 3.9 3.6 5.6a3.6 3.6 0 0 1-7.2 0c0-1.3.6-2.3 1.4-3.1.2 1 .8 1.7 1.5 1.9-.2-1.6.1-3 .7-4.4z" />
+      <path d="M7.5 11h9l-1.8 3.2H9.3z" />
+      <path d="M10.2 14.2l.9 8h1.8l.9-8" />
+    </svg>
+  );
+}
+
 export const PolicyIcon = ({ policy, className = '' }: { policy: Policy; className?: string }) =>
-  policy === 'blue' ? <Bird className={className} strokeWidth={1.75} /> : <Flame className={className} strokeWidth={1.75} />;
+  policy === 'blue' ? <Torch className={className} /> : <Crown className={className} strokeWidth={1.75} />;
 
 /** A policy card. Size it with width/height and the font size of `className`. */
 export function PolicyCard({ policy, className = '', label = true }: { policy: Policy; className?: string; label?: boolean }) {
@@ -64,14 +75,14 @@ export function RoleCard({ role, className = '', goal = false }: { role: Role; c
 
 const POWER_ICONS: Partial<Record<Power, typeof Search>> = { investigate: Search, choose: Landmark, eliminate: Skull, win: Trophy };
 
-export function PowerIcon({ power, className = '' }: { power: Power; className?: string }) {
+export function PowerIcon({ power, className = '', strokeWidth = 1.75 }: { power: Power; className?: string; strokeWidth?: number }) {
   const Icon = POWER_ICONS[power];
-  return Icon ? <Icon className={className} strokeWidth={1.75} /> : null;
+  return Icon ? <Icon className={className} strokeWidth={strokeWidth} /> : null;
 }
 
 function Slot({ children, tint }: { children?: ReactNode; tint: Policy }) {
   return (
-    <div className={`relative grid h-[8.5em] w-[6em] place-items-center rounded-[0.7em] border-2 border-dashed ${tint === 'blue' ? 'border-sky-400/25 bg-sky-400/[0.05]' : 'border-rose-400/25 bg-rose-400/[0.05]'}`}>
+    <div className={`relative grid h-[8.5em] w-[6em] place-items-center rounded-[0.7em] border-2 border-dashed ${tint === 'blue' ? 'border-sky-400/35 bg-sky-400/[0.08]' : 'border-rose-400/35 bg-rose-400/[0.08]'}`}>
       {children}
     </div>
   );
@@ -91,8 +102,12 @@ function Track({ team, count, spaces, fresh }: { team: Policy; count: number; sp
             {i < count ? (
               <PolicyCard policy={team} label={false} className={`absolute inset-0 text-[0.9em] ${fresh && i === count - 1 ? 'sa-slam' : ''}`} />
             ) : (
-              <div className={`flex flex-col items-center gap-[0.3em] px-[0.3em] text-center text-[0.7em] leading-tight font-medium ${team === 'blue' ? 'text-sky-200/45' : 'text-rose-200/50'}`}>
-                {team === 'blue' && i === spaces.length - 1 ? <Trophy className="size-[1.8em]" strokeWidth={1.5} /> : <PowerIcon power={power} className="size-[1.8em]" />}
+              <div className={`flex flex-col items-center gap-[0.3em] px-[0.3em] text-center text-[0.7em] leading-tight font-semibold ${team === 'blue' ? 'text-sky-100/90' : 'text-rose-100/90'}`}>
+                {team === 'blue' && i === spaces.length - 1 ? (
+                  <Trophy className="size-[1.8em] text-sky-300 drop-shadow-[0_0_0.5em_rgb(56_189_248/0.7)]" strokeWidth={2.25} />
+                ) : (
+                  <PowerIcon power={power} className={`size-[1.8em] ${power === 'win' ? 'text-amber-300' : 'text-rose-300'} drop-shadow-[0_0_0.5em_rgb(251_113_133/0.7)]`} strokeWidth={2.25} />
+                )}
                 {team === 'blue' ? (i === spaces.length - 1 ? t.blueWinsSlot : '') : t.power[power]}
               </div>
             )}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerInfo } from '../../core/protocol';
 import type { GameHostContext } from '../types';
 import { SecretAllianceHost } from './host';
-import { ENACTED_MS, POWER_RESULT_MS, VOTE_RESULT_MS, type Policy, type SaAction, type SaPrivateState } from './rules';
+import { ENACTED_MS, POWER_RESULT_MS, SHOT_MS, VOTE_RESULT_MS, type Policy, type SaAction, type SaPrivateState } from './rules';
 
 function setup(n: number) {
   const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, connected: true, isVip: i === 0, colorIdx: i }));
@@ -152,6 +152,8 @@ describe('Secret Alliance host', () => {
     g.act('p1', { type: 'USE_POWER', id: 'p4' }); // already out
     expect(g.pub().powerTarget).toBeNull();
     g.act('p1', { type: 'USE_POWER', id: 'p3' });
+    expect(g.pub()).toMatchObject({ phase: 'power', out: ['p4', 'p3'], roles: {} }); // the shot plays first
+    vi.advanceTimersByTime(SHOT_MS);
     expect(g.pub()).toMatchObject({ phase: 'gameOver', winner: 'blue', winReason: 'leaderEliminated' });
     expect(Object.keys(g.pub().roles)).toHaveLength(5);
   });

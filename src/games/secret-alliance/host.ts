@@ -3,7 +3,7 @@ import { shuffle } from '../../core/ids';
 import type { GameHost, GameHostContext } from '../types';
 import {
   BLUE_TO_WIN, DECK, ENACTED_MS, MAX_PLAYERS, MAX_REJECTIONS, MIN_PLAYERS, POWER_RESULT_MS, RED_TO_WIN, VOTE_RESULT_MS,
-  redBoard, redCount,
+  SHOT_MS, redBoard, redCount,
   type Intel, type Phase, type Policy, type Power, type Role, type SaAction, type SaPrivateState, type SaPublicState, type Team, type WinReason,
 } from './rules';
 
@@ -369,9 +369,11 @@ export class SecretAllianceHost implements GameHost {
           this.ctx.sound('select');
         } else {
           this.out.push(id);
-          this.ctx.sound('crash');
+          this.ctx.sound('gunshot');
           if (this.roles[id] === 'leader') {
-            this.win('blue', 'leaderEliminated');
+            // Let the TV play the shot before revealing that it was the Secret Leader.
+            this.seq++;
+            this.schedule(SHOT_MS, () => this.win('blue', 'leaderEliminated'));
             changed = true;
             break;
           }

@@ -11,6 +11,7 @@ import { errorText, GameClient, LAST_ROOM_KEY, loadSession } from './client';
 import { castWatch, getCastSnapshot, initCastSender, requestCast, subscribeCast } from './castSender';
 import { allowScreenOff, keepScreenOn } from './keepAwake';
 import { QrScanner } from './QrScanner';
+import { reloadForNewBuild } from './freshBuild';
 import { requestLocalNetworkAccess } from './localNetwork';
 import { canFullscreen, canInstall, enterFullscreen, installApp, isFullscreen, subscribeDisplay, toggleFullscreen } from './fullscreen';
 
@@ -246,7 +247,13 @@ function Room() {
   const game = getGame(lobby.activeGameId);
   const [menuOpen, setMenuOpen] = useState(false);
   const fullscreen = useSyncExternalStore(subscribeDisplay, isFullscreen);
+  // The TV runs a game this build doesn't have: this phone has an old version cached.
+  const outdated = !!lobby.activeGameId && !game;
+  useEffect(() => {
+    if (outdated) reloadForNewBuild();
+  }, [outdated]);
 
+  if (outdated) return <div className="flex flex-1 items-center justify-center gap-2 text-white/55"><LoaderCircle className="size-5 animate-spin" /> {t.updating}</div>;
   if (!me) return <div className="flex flex-1 items-center justify-center text-white/55">{t.connecting}</div>;
 
   return (

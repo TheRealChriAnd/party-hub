@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Check, FastForward, Hourglass, Landmark, Play, RotateCcw, ScrollText, Skull, ThumbsDown, ThumbsUp, Trophy, Tv, VenetianMask } from 'lucide-react';
+import { Check, FastForward, Gavel, Hourglass, Landmark, Play, RotateCcw, ScrollText, Send, Skull, ThumbsDown, ThumbsUp, Trash2, Trophy, Tv, VenetianMask } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { PlayerInfo } from '../../core/protocol';
 import { PlayerChip } from '../../core/ui';
@@ -120,31 +120,47 @@ function PickPlayer({ ids, disabled = [], note, confirm, danger = false, player,
   );
 }
 
-function Discard({ priv, president, act }: { priv: SaPrivateState; president: boolean; act: (a: SaAction) => void }) {
+/** Tap the cards to pass on (President: 2 of 3, Chancellor: 1 of 2); the rest is discarded. */
+function Keep({ priv, president, act }: { priv: SaPrivateState; president: boolean; act: (a: SaAction) => void }) {
   const t = useT(STRINGS);
-  const [sel, setSel] = useState<number | null>(null);
+  const need = priv.hand.length - 1;
+  const [sel, setSel] = useState<number[]>([]);
+  const full = sel.length === need;
+  const who = president ? 'president' : 'chancellor';
+  const toggle = (i: number) => {
+    navigator.vibrate?.(10);
+    setSel((s) => (s.includes(i) ? s.filter((x) => x !== i) : [...s, i].slice(-need)));
+  };
+  const discard = full ? priv.hand.findIndex((_, i) => !sel.includes(i)) : -1;
   return (
     <div className="flex flex-col items-center gap-4">
-      <div className="text-2xl font-semibold">{t.discardTitle}</div>
-      <div className="text-sm text-white/55">{president ? t.discardPresident : t.discardChancellor}</div>
-      <div className="flex justify-center gap-3 text-base">
-        {priv.hand.map((p, i) => (
-          <button
-            key={`${i}-${p}`}
-            onClick={() => {
-              navigator.vibrate?.(10);
-              setSel(i);
-            }}
-            className="cc-deal relative"
-            style={{ animationDelay: `${i * 90}ms` }}
-          >
-            <PolicyCard policy={p} className={`h-40 w-26 transition-all duration-300 ${sel === i ? 'translate-y-3 opacity-40 grayscale' : sel !== null ? '-translate-y-1' : ''}`} />
-            {sel === i && <span className="animate-enter-scale absolute inset-0 grid place-items-center text-5xl font-black text-white/90">✕</span>}
-          </button>
-        ))}
+      <div className="text-center text-2xl font-semibold">{t.keepTitle[who]}</div>
+      <div className="text-sm text-white/55">{t.keepHint[who]}</div>
+      <div className="flex justify-center gap-3 pt-4 pb-2 text-base">
+        {priv.hand.map((p, i) => {
+          const kept = sel.includes(i);
+          const tossed = i === discard;
+          return (
+            <button key={`${i}-${p}`} onClick={() => toggle(i)} className="cc-deal relative" style={{ animationDelay: `${i * 90}ms` }} aria-pressed={kept}>
+              <div className={`rounded-[0.75em] transition-all duration-300 ease-out ${kept ? '-translate-y-4 scale-105 ring-4 ring-accent shadow-[0_1.2em_2em_-0.8em_rgb(251_191_36/0.7)]' : tossed ? 'translate-y-3 scale-90 rotate-6 opacity-35 grayscale' : ''}`}>
+                <PolicyCard policy={p} className="h-40 w-26" />
+              </div>
+              {kept && (
+                <span className="animate-enter-scale absolute -top-6 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-accent text-ink shadow-lg">
+                  <Check className="size-5" strokeWidth={3} />
+                </span>
+              )}
+              {tossed && (
+                <span className="animate-enter-scale absolute inset-0 grid place-items-center">
+                  <Trash2 className="size-10 text-white/85 drop-shadow" />
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
-      <button className="btn btn-danger w-full py-4 text-lg" disabled={sel === null} onClick={() => sel !== null && act({ type: 'DISCARD', index: sel })}>
-        {t.discard}
+      <button className="btn btn-primary w-full py-4 text-lg" disabled={!full} onClick={() => full && act({ type: 'DISCARD', index: discard })}>
+        {president ? <Send className="size-5" /> : <Gavel className="size-5" />} {t.keepDo[who]}
       </button>
     </div>
   );
@@ -252,10 +268,10 @@ function Turn({ state, priv, me, player, act }: { state: SaPublicState; priv: Sa
         </Big>
       );
     case 'president':
-      if (iAmPres && priv.hand.length === 3) return <Discard key="p" priv={priv} president act={act} />;
+      if (iAmPres && priv.hand.length === 3) return <Keep key="p" priv={priv} president act={act} />;
       return <Waiting text={t.presidentDraws(pres?.name ?? '')} />;
     case 'chancellor':
-      if (me.id === state.chancellorId && priv.hand.length === 2) return <Discard key="c" priv={priv} president={false} act={act} />;
+      if (me.id === state.chancellorId && priv.hand.length === 2) return <Keep key="c" priv={priv} president={false} act={act} />;
       return <Waiting text={t.chancellorPicks(chan?.name ?? '')} />;
     case 'enacted':
       return (

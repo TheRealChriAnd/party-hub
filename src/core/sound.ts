@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash' | 'gunshot';
 
 let ctx: AudioContext | null = null;
 
@@ -172,6 +172,14 @@ export function playSound(name: SoundName): void {
       tone(c, 140, t, 0.35, { type: 'sine', volume: 0.5, slideTo: 45 });
       noise(c, t, 0.6, 1800, 220, 0.7, 0.7);
       tone(c, 90, t + 0.05, 0.4, { type: 'square', volume: 0.06, slideTo: 50 });
+      break;
+    case 'gunshot':
+      // Hammer cocked, a beat of silence, then the shot (lands 1.3 s in, in sync with the TV animation).
+      tone(c, 2400, t + 0.75, 0.03, { type: 'square', volume: 0.08, slideTo: 1200 });
+      tone(c, 1600, t + 0.83, 0.04, { type: 'square', volume: 0.1, slideTo: 700 });
+      noise(c, t + 1.3, 0.09, 5000, 1500, 1, 0.5);
+      tone(c, 160, t + 1.3, 0.45, { type: 'sine', volume: 0.7, slideTo: 38 });
+      noise(c, t + 1.33, 0.9, 1400, 120, 0.45, 0.6);
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Check, Hourglass, Landmark, ScrollText, Skull, ThumbsDown, ThumbsUp, VenetianMask } from 'lucide-react';
 import { useT } from '../../core/i18n';
 import type { LobbyState, PlayerInfo } from '../../core/protocol';
+import { playerColor } from '../../core/colors';
 import { PlayerChip } from '../../core/ui';
 import type { TVGameProps } from '../types';
 import { Boards, CardBack, PolicyCard, PowerIcon, RevealCard, RoleCard, RoleIcon, Tracker } from './Cards';
@@ -25,6 +26,46 @@ function Office({ icon, label, player }: { icon: ReactNode; label: string; playe
     <div className="animate-enter-scale flex flex-col items-center gap-2">
       <div className="flex items-center gap-2 text-lg font-semibold tracking-wider text-accent uppercase">{icon} {label}</div>
       <PlayerChip player={player} size="lg" />
+    </div>
+  );
+}
+
+/** A pistol slides in and shoots the eliminated player's head icon. Timed with the 'gunshot' sound. */
+function Execution({ player }: { player: PlayerInfo }) {
+  return (
+    <div className="relative h-40 w-[32rem]">
+      <div className="sa-screen-flash pointer-events-none fixed inset-0 z-50 bg-white" />
+      <div className="sa-hit absolute top-2 left-10 grid size-36 place-items-center rounded-full border-4 border-white/20 text-7xl font-black text-ink shadow-[0_1.5rem_3rem_-1rem_rgb(0_0_0/0.8)]" style={{ backgroundColor: playerColor(player.colorIdx) }}>
+        {player.name.slice(0, 1).toUpperCase()}
+        <svg viewBox="0 0 40 40" className="sa-hole absolute top-6 right-3 size-12" aria-hidden>
+          <g stroke="#18181b" strokeWidth="1.6" strokeLinecap="round" opacity="0.75">
+            <path d="M20 20 L8 9M20 20 L33 7M20 20 L36 24M20 20 L27 36M20 20 L5 29" />
+          </g>
+          <circle cx="20" cy="20" r="7.5" fill="#450a0a" />
+          <circle cx="20" cy="20" r="5" fill="#09090b" />
+          <path d="M20 26 q1.5 6 -0.5 12" stroke="#b91c1c" strokeWidth="3" fill="none" strokeLinecap="round" />
+        </svg>
+      </div>
+      <div className="sa-tracer absolute top-[3.4rem] left-[11.5rem] h-1 w-[8.5rem] rounded-full bg-gradient-to-l from-amber-200 to-transparent" />
+      <div className="sa-gun-in absolute top-6 right-0 w-48">
+        <div className="sa-gun relative">
+          <svg viewBox="0 0 120 80" className="w-full drop-shadow-[0_1rem_1.5rem_rgb(0_0_0/0.7)]" aria-hidden>
+            <path d="M74 30 h24 l10 42 q1 5 -4 5 h-18 q-4 0 -5 -4 z" fill="#3f3f46" stroke="#18181b" strokeWidth="2" />
+            <path d="M80 40 h18 M82 48 h18 M84 56 h18 M86 64 h17" stroke="#27272a" strokeWidth="2" />
+            <path d="M58 30 q0 16 14 16 h4" fill="none" stroke="#52525b" strokeWidth="4" strokeLinecap="round" />
+            <path d="M68 30 l3 9" stroke="#a1a1aa" strokeWidth="3" strokeLinecap="round" />
+            <rect x="4" y="12" width="104" height="20" rx="4" fill="#a1a1aa" stroke="#27272a" strokeWidth="2" />
+            <path d="M60 14 v16 M66 14 v16 M72 14 v16" stroke="#71717a" strokeWidth="1.5" />
+            <rect x="8" y="8" width="5" height="5" rx="1" fill="#71717a" />
+            <path d="M104 12 l8 -6 l3 4 l-7 6 z" fill="#52525b" stroke="#27272a" strokeWidth="1.5" />
+            <rect x="2" y="18" width="4" height="8" rx="1" fill="#18181b" />
+          </svg>
+          <svg viewBox="-20 -20 40 40" className="sa-muzzle absolute top-0 -left-10 size-16" aria-hidden>
+            <path d="M0 -18 L4 -5 L18 -6 L7 2 L14 15 L0 7 L-14 15 L-7 2 L-18 -6 L-4 -5 Z" fill="#fde047" />
+            <circle r="6" fill="#fff7ed" />
+          </svg>
+        </div>
+      </div>
     </div>
   );
 }
@@ -200,11 +241,19 @@ function Stage({ state, player }: { state: SaPublicState; player: Lookup }) {
         );
       }
       return (
-        <div key="done" className="flex flex-col items-center gap-6">
-          <div className={`el-medal text-3xl ${power === 'eliminate' ? 'sa-out' : ''}`}><PlayerChip player={target} size="lg" /></div>
-          {power === 'investigate' && <Headline>{t.investigated(pres?.name ?? '', target.name)}</Headline>}
-          {power === 'choose' && <Headline><Landmark className="size-12 text-accent" /> {t.chosen(target.name)}</Headline>}
-          {power === 'eliminate' && <Headline sub={t.eliminatedHint}><Skull className="size-12 text-bad" /> {t.eliminated(target.name)}</Headline>}
+        <div key="done" className={`flex flex-col items-center ${power === 'eliminate' ? 'gap-3' : 'gap-6'}`}>
+          {power === 'eliminate' ? (
+            <>
+              <Execution player={target} />
+              <div className="sa-late"><Headline sub={t.eliminatedHint}><Skull className="size-12 text-bad" /> {t.eliminated(target.name)}</Headline></div>
+            </>
+          ) : (
+            <>
+              <div className="el-medal text-3xl"><PlayerChip player={target} size="lg" /></div>
+              {power === 'investigate' && <Headline>{t.investigated(pres?.name ?? '', target.name)}</Headline>}
+              {power === 'choose' && <Headline><Landmark className="size-12 text-accent" /> {t.chosen(target.name)}</Headline>}
+            </>
+          )}
         </div>
       );
     }

@@ -519,6 +519,58 @@ button:disabled {
   50% { opacity: 1; }
 }
 .sa-glow { animation: sa-glow 4s ease-in-out infinite; }
+/* Elimination: a pistol slides in, fires at the player's head icon (shot lands at 1.3s). */
+@keyframes sa-gun-in {
+  from { opacity: 0; transform: translateX(9rem) rotate(14deg); }
+  to { opacity: 1; transform: none; }
+}
+.sa-gun-in { animation: sa-gun-in 0.7s var(--ease-out-expo) 0.2s both; }
+@keyframes sa-gun-aim {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-0.3rem) rotate(-2deg); }
+}
+@keyframes sa-gun-recoil {
+  0% { transform: none; }
+  18% { transform: translateX(1.4rem) rotate(24deg); }
+  100% { transform: none; }
+}
+.sa-gun { transform-origin: 75% 60%; animation: sa-gun-aim 0.4s ease-in-out 0.9s 1, sa-gun-recoil 0.45s var(--ease-out-expo) 1.36s 1; }
+@keyframes sa-muzzle {
+  0% { opacity: 0; transform: scale(0.2); }
+  25% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(0.8); }
+}
+.sa-muzzle { opacity: 0; animation: sa-muzzle 0.22s ease-out 1.3s 1; }
+@keyframes sa-tracer {
+  from { opacity: 1; transform: scaleX(0); }
+  60% { opacity: 1; transform: scaleX(1); }
+  to { opacity: 0; transform: scaleX(1); }
+}
+.sa-tracer { opacity: 0; transform-origin: right; animation: sa-tracer 0.12s linear 1.3s 1; }
+@keyframes sa-hole {
+  from { opacity: 0; transform: scale(0); }
+  to { opacity: 1; transform: none; }
+}
+.sa-hole { animation: sa-hole 0.2s var(--ease-spring) 1.38s both; }
+@keyframes sa-hit {
+  0% { transform: none; filter: none; }
+  10% { transform: translateX(-1.6rem) rotate(-18deg) scale(0.96); filter: brightness(1.6); }
+  35% { transform: translateX(-0.6rem) rotate(-6deg); filter: none; }
+  100% { transform: translateX(-0.9rem) rotate(-12deg); filter: grayscale(1) brightness(0.55); }
+}
+.sa-hit { animation: sa-hit 1.2s var(--ease-out-expo) 1.36s both; }
+@keyframes sa-screen-flash {
+  0% { opacity: 0; }
+  15% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+.sa-screen-flash { opacity: 0; animation: sa-screen-flash 0.35s ease-out 1.3s 1; }
+@keyframes sa-late {
+  from { opacity: 0; transform: translateY(0.6em); }
+  to { opacity: 1; transform: none; }
+}
+.sa-late { animation: sa-late 0.6s var(--ease-out-expo) 1.9s both; }
 @media (prefers-reduced-motion: reduce) {
-  .sa-reveal, .sa-slam, .sa-out, .sa-glow { animation: none; }
+  .sa-reveal, .sa-slam, .sa-out, .sa-glow, .sa-gun-in, .sa-gun, .sa-hit, .sa-late { animation: none; }
+  .sa-hole { animation: none; opacity: 1; }
 }
