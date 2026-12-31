@@ -21,6 +21,7 @@ and the TV, every phone and the word list follow it.
 | 🏝️ **Everlands** | 3–6 | Settle islands, trade resources and sail to new shores. A trading and building game for 3–6 players. |
 | 🃏 **Cheeky Cards** (*Fräckt & Fyndigt*) | 3–16 | Fill in the blank with the funniest card from your hand. A judge (or everyone) picks the winner. |
 | 📈 **Stock Fever** (*Aktiefeber*) | 2–6 | Race around the board buying companies, bank shares and funds. Be first to reach the target capital. |
+| 🛷 **Doodle Downhill** (*Klotterbacken*) | 1–12 | Draw a sled track on your phone that lands the stunt contract, then watch everyone's runs on the TV. |
 
 ## Run locally
 
@@ -308,6 +309,26 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
 - Card data and certificate values are in `src/games/stock-fever/rules.ts`. The texts are in
   `strings.ts`.
 - On the phone, the Everlands map does not animate, to save battery. The TV keeps all the animations.
+
+### Doodle Downhill rules
+
+- **Each round** has a course and a stunt contract, for example "1 front flip + reach the flag".
+  The VIP picks 3, 5 or 8 rounds and 60, 90 or 120 seconds of drawing time (default 90).
+- **Draw on your phone**, preferably in landscape. Use one finger to draw and two fingers to zoom
+  and pan. Line ends snap to nearby lines. The ink is limited. Boost lines (amber) speed up the
+  sled but cost double ink. Undo, Clear and Test runs are unlimited.
+- **Hand in** when you are happy. You can keep editing until everyone has handed in. When time
+  runs out, the current drawing is handed in automatically.
+- **Showcase:** the TV replays every run one by one, starting with the lowest total score. The
+  physics are deterministic, so the run on the TV is exactly the same as your test run.
+- **Flips** count only when the sled lands cleanly on its skis. Crests throw the sled forward and
+  kickers spin it backwards. Riding through a loop on the track is not a flip. Landing upside down
+  or hitting a hazard is a crash.
+- **Points:** +100 per required flip and +50 per extra flip. Without the finish, flips give half
+  points. Reaching the flag gives +150, up to +50 for unused ink, and +100 for completing the whole
+  contract.
+- Levels and contracts are in `src/games/doodle-downhill/levels.ts`. The physics are in
+  `physics.ts`.
 
 ## Security & privacy
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
