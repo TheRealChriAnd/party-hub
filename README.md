@@ -299,8 +299,9 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   reach the lower group target (default 1,500,000). The VIP sets both targets.
 - **Dice:** every roll (moving, dividends, rates, fund day) is made by pressing a button on the
   phone. The TV shows each event in turn, with money flying between the players.
-- **Private money:** cash, savings, loans and insurance are only shown on your own phone. Everyone's
-  capital is revealed at the end.
+- **Private money:** cash, savings, loans and insurance are only shown on your own phone. At the
+  end the TV shows the winner and the final placing, while each player sees their own capital and
+  net worth on their phone.
 - **Save & resume:** the VIP's phone saves the game at the start of every turn. Resume it from the
   setup screen, or download or share the save file and open it on any phone later.
 - Card data and certificate values are in `src/games/stock-fever/rules.ts`. The texts are in

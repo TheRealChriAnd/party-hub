@@ -39,6 +39,7 @@ export class StockFeverHost implements GameHost {
   notes: Record<string, LogEntry[]> = {};
   winners: string[] = [];
   results: WsPublicState['results'] = null;
+  private final: Record<string, { capital: number; worth: number }> = {};
   claim: { seats: ClaimSeat[]; save: SfSave } | null = null;
   save: SfSave | null = null;
   private gameId = '';
@@ -79,7 +80,7 @@ export class StockFeverHost implements GameHost {
       auction: this.auction ? { ...this.auction, bidders: [...this.auction.bidders], passes: { ...this.auction.passes }, waiting: [...this.auction.waiting], bluffers: [...this.auction.bluffers] } : null,
       log: this.log.map((e) => ({ ...e })),
       winners: [...this.winners],
-      results: this.results ? structuredClone(this.results) : null,
+      results: this.results ? [...this.results] : null,
       claim: this.claim ? this.claim.seats.map((s) => ({ ...s })) : null,
       seq: this.seq,
     };
@@ -97,6 +98,7 @@ export class StockFeverHost implements GameHost {
       notes: (this.notes[playerId] ?? []).map((e) => ({ ...e })),
     };
     if (this.player(playerId)?.isVip) priv.save = this.phase === 'play' ? this.save : null;
+    if (this.results && this.final[playerId]) priv.result = { ...this.final[playerId] };
     return priv;
   }
 
@@ -510,10 +512,13 @@ export class StockFeverHost implements GameHost {
     this.phase = 'gameOver';
     this.save = null;
     clearTimeout(this.bidTimer);
-    this.results = Object.fromEntries(this.order.filter((id) => this.players[id]).map((id) => {
+    const ids = this.order.filter((id) => this.players[id]);
+    this.final = Object.fromEntries(ids.map((id) => {
       const c = capital(this.players[id]);
       return [id, { capital: c, worth: c + assetValue(this, id) }];
     }));
+    const score = (id: string) => this.final[id].capital;
+    this.results = ids.sort((x, y) => (x === winner ? -1 : y === winner ? 1 : score(y) - score(x)));
     this.ctx.sound('win');
   }
 
