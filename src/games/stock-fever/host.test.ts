@@ -2,164 +2,200 @@ import { describe, expect, it } from 'vitest';
 import type { PlayerInfo } from '../../core/protocol';
 import type { GameHostContext } from '../types';
 import { StockFeverHost } from './host';
-import { COMPANIES, MOVE_FACES, AMOUNT_FACES, START_CASH, netWorth, type Move, type SfAction, type Settings } from './rules';
+import { BLUFF_FINE, COMPANIES, START_CASH, moveTarget, type Settings, type WsAction } from './rules';
 
-/** Random numbers that land on a given index of a list of `n`. */
-const at = (i: number, n: number) => (i + 0.5) / n;
+const company = (name: string) => COMPANIES.findIndex((c) => c.name === name);
 
 function setup(names: string[], settings: Partial<Settings> = {}) {
   const players: PlayerInfo[] = names.map((n, i) => ({ id: n, name: n, connected: true, isVip: i === 0, colorIdx: i }));
   const ctx: GameHostContext = { players: () => players, update: () => {}, sound: () => {}, now: () => 0 };
   const queue: number[] = [];
   const host = new StockFeverHost(ctx, () => queue.shift() ?? 0);
-  const act = (id: string, a: SfAction) => host.handleAction(id, a);
+  const act = (id: string, a: WsAction) => host.handleAction(id, a);
   const pub = () => host.getPublicState();
   act(names[0], { type: 'SET_SETTINGS', settings });
   act(names[0], { type: 'BEGIN' });
-  /** Makes the current player roll the given dice. */
-  const roll = (company: number, move: Move, amount: number) => {
-    queue.push(at(company, COMPANIES.length), at(MOVE_FACES.indexOf(move), MOVE_FACES.length), at(AMOUNT_FACES.indexOf(amount), AMOUNT_FACES.length));
-    act(pub().current!, { type: 'ROLL' });
+  /** Queues die faces for the next rolls. */
+  const dice = (...faces: number[]) => queue.push(...faces.map((d) => (d - 0.5) / 6));
+  /** The current player rolls the given faces from the given square. */
+  const rollTo = (from: number, ...faces: number[]) => {
+    const id = pub().current!;
+    host.players[id].pos = from;
+    dice(...faces);
+    act(id, { type: 'ROLL' });
+    return id;
   };
-  const end = () => act(pub().current!, { type: 'END_TURN' });
-  return { host, act, pub, roll, end, players, queue };
+  return { host, act, pub, dice, rollTo, players };
 }
 
 describe('Stock Fever host', () => {
-  it('moves prices with the dice and lets only the current player trade', () => {
-    const g = setup(['vip', 'b']);
+  it('always stops on square 40', () => {
+    expect(moveTarget(40, 3)).toBe(3);
+    expect(moveTarget(38, 5)).toBe(40);
+    expect(moveTarget(36, 4)).toBe(40);
+    expect(moveTarget(12, 6)).toBe(18);
+  });
+
+  it('buys an unowned company and only the current player may act', () => {
+    const g = setup(['a', 'b']);
     const [first, second] = g.pub().order;
-    expect(g.pub().phase).toBe('roll');
     g.act(second, { type: 'ROLL' });
-    expect(g.pub().phase).toBe('roll');
-    g.roll(0, 'up', 20);
-    expect(g.pub().prices.energy).toBe(120);
-    expect(g.pub().roll?.changes).toEqual({ energy: 20 });
-    g.act(second, { type: 'BUY', company: 'energy', qty: 10 });
-    expect(g.pub().players[second].shares.energy).toBe(0);
-    g.act(first, { type: 'BUY', company: 'energy', qty: 10 });
-    expect(g.pub().players[first]).toMatchObject({ cash: START_CASH - 1200, shares: { energy: 10 } });
-    g.act(first, { type: 'BUY', company: 'tech', qty: 1000 }); // too expensive
-    g.act(first, { type: 'SELL', company: 'energy', qty: 11 }); // more than owned
-    g.act(first, { type: 'BUY', company: 'gold' as never, qty: 1 });
-    g.act(first, { type: 'BUY', company: 'tech', qty: 1.5 });
-    expect(g.pub().players[first].shares.tech).toBe(0);
-    g.act(first, { type: 'SELL', company: 'energy', qty: 4 });
-    expect(g.pub().players[first]).toMatchObject({ cash: START_CASH - 720, shares: { energy: 6 } });
-    g.end();
+    expect(g.pub().players[second].pos).toBe(40);
+    g.rollTo(40, 3);
+    expect(g.pub().players[first].pos).toBe(3);
+    expect(g.pub().step).toBe('buy');
+    g.act(second, { type: 'BUY_COMPANY' });
+    expect(g.pub().owner[company('Kontoret')]).toBeNull();
+    g.act(first, { type: 'BUY_COMPANY' });
+    expect(g.pub().owner[company('Kontoret')]).toBe(first);
+    expect(g.pub().players[first].cash).toBe(START_CASH - 10_000);
+    expect(g.pub().step).toBe('post');
+    g.act(first, { type: 'END_TURN' });
     expect(g.pub().current).toBe(second);
   });
 
-  it('pays dividends only at or above par', () => {
-    const g = setup(['vip', 'b']);
+  it('charges double rent for a complete group', () => {
+    const g = setup(['a', 'b']);
     const [first, second] = g.pub().order;
-    g.roll(3, 'up', 5);
-    g.act(first, { type: 'BUY', company: 'tech', qty: 20 });
-    g.end();
-    g.roll(3, 'dividend', 30);
-    expect(g.pub().roll?.payouts).toEqual({ [first]: 600 });
-    g.end();
-    g.roll(3, 'down', 30);
-    g.end();
-    g.roll(3, 'dividend', 30);
-    expect(g.pub().roll?.noDividend).toBe(true);
-    expect(g.pub().roll?.payouts).toEqual({});
-    expect(second).toBeTruthy();
+    for (const n of ['Service', 'Kontoret', 'Firman']) g.host.owner[company(n)] = second;
+    g.host.built[company('Firman')] = true;
+    g.rollTo(40, 4);
+    expect(g.pub().players[first].cash).toBe(START_CASH - 50_000);
+    expect(g.pub().players[second].cash).toBe(START_CASH + 50_000);
+    expect(g.pub().log.at(-1)).toMatchObject({ kind: 'rent', by: first, other: second, amount: 50_000 });
   });
 
-  it('turns switched-off dividend and news faces into up and down moves', () => {
-    const g = setup(['vip', 'b'], { dividends: false, news: false });
-    g.roll(1, 'dividend', 10);
-    expect(g.pub().roll).toMatchObject({ rolled: 'dividend', move: 'up', changes: { mining: 10 } });
-    g.end();
-    g.roll(1, 'news', 10);
-    expect(g.pub().roll).toMatchObject({ rolled: 'news', move: 'down', news: null });
-    expect(g.pub().prices.mining).toBe(100);
+  it('pays share and fund dividends and allows one share and one fund per visit', () => {
+    const g = setup(['a', 'b']);
+    const id = g.pub().current!;
+    // Italia (square 5): own shares 3 and 5 and two funds.
+    g.host.shares[0][2] = id;
+    g.host.shares[0][4] = id;
+    g.host.funds[0][id] = 2;
+    // Move 5, share dice 3 + 1 (hits share 3), amount dice 4 + 2.
+    g.rollTo(40, 5, 3, 1, 4, 2);
+    expect(g.pub().step).toBe('bank');
+    expect(g.pub().players[id].cash).toBe(START_CASH + 6 * 20_000 + 2 * 65_000);
+    g.act(id, { type: 'BUY_SHARE', n: 3 }); // already mine
+    g.act(id, { type: 'BUY_SHARE', n: 6 });
+    g.act(id, { type: 'BUY_SHARE', n: 1 }); // only one per visit
+    g.act(id, { type: 'BUY_FUND' });
+    g.act(id, { type: 'BUY_FUND' });
+    expect(g.pub().shares[0]).toEqual([null, null, id, null, id, id]);
+    expect(g.pub().funds[0][id]).toBe(3);
   });
 
-  it('draws news that moves prices or pays money', () => {
-    const g = setup(['vip', 'b']);
-    g.roll(0, 'news', 5);
-    const roll = g.pub().roll!;
-    expect(roll.news).toBeTruthy();
-    expect(Object.keys(roll.changes).length + Object.keys(roll.payouts).length).toBeGreaterThan(0);
+  it('pays the Swedish dividend for the best matching group', () => {
+    const g = setup(['a', 'b']);
+    const id = g.pub().current!;
+    g.host.owner[company('Pillret')] = id;
+    g.host.owner[company('Droppen')] = id;
+    g.host.owner[company('Service')] = id;
+    // Move 2 to square 32, group dice 4 (pharma) + 1 (service), amount 3 + 3.
+    g.rollTo(30, 2, 4, 1, 3, 3);
+    expect(g.pub().players[id].cash).toBe(START_CASH + 6 * 40_000);
+    expect(g.pub().log.at(-1)).toMatchObject({ kind: 'swDiv', group: 'pharma' });
   });
 
-  it('lends money with interest at the end of the round', () => {
-    const g = setup(['vip', 'b']);
-    const [first] = g.pub().order;
-    g.roll(0, 'up', 5);
-    for (let i = 0; i < 12; i++) g.act(first, { type: 'BORROW' });
-    expect(g.pub().players[first]).toMatchObject({ loan: 10_000, cash: START_CASH + 10_000 });
-    g.act(first, { type: 'REPAY' });
-    expect(g.pub().players[first].loan).toBe(9_000);
-    g.end();
-    g.roll(0, 'up', 5);
-    g.end();
-    expect(g.pub().round).toBe(2);
-    expect(g.pub().players[first]).toMatchObject({ loan: 9_000, cash: START_CASH + 9_000 - 900 });
-    expect(g.pub().log.at(-1)).toMatchObject({ kind: 'interest', amount: 900 });
+  it('pays and charges interest on square 40', () => {
+    const g = setup(['a', 'b']);
+    const id = g.pub().current!;
+    g.host.rate = 3;
+    g.host.players[id].bank = 200_000;
+    g.host.players[id].loans = 1;
+    g.rollTo(37, 3);
+    const log = g.pub().log;
+    expect(log.find((e) => e.kind === 'interestIn')?.amount).toBe(60_000);
+    expect(log.find((e) => e.kind === 'interestOut')?.amount).toBe(15_000);
+    expect(g.pub().card?.deck).toBe('news');
   });
 
-  it('does not lend when loans are off', () => {
-    const g = setup(['vip', 'b'], { loans: false });
-    g.roll(0, 'up', 5);
-    g.act(g.pub().current!, { type: 'BORROW' });
-    expect(g.pub().players[g.pub().current!].loan).toBe(0);
+  it('insurance stops a bad card', () => {
+    const g = setup(['a', 'b']);
+    const id = g.pub().current!;
+    g.host.players[id].insured = true;
+    g.host['piles'].inspection = ['inAudit'];
+    g.rollTo(10, 1);
+    expect(g.pub().card).toMatchObject({ id: 'inAudit', insured: true });
+    expect(g.pub().players[id].cash).toBe(START_CASH);
   });
 
-  it('ends after the chosen number of rounds with the richest player winning', () => {
-    const g = setup(['vip', 'b'], { rounds: 5 });
-    const [first] = g.pub().order;
-    g.roll(2, 'up', 30);
-    g.act(first, { type: 'BUY', company: 'forest', qty: 50 });
-    g.end();
-    for (let i = 0; i < 9; i++) {
-      g.roll(2, 'up', 30);
-      g.end();
-    }
-    const s = g.pub();
-    expect(s.phase).toBe('gameOver');
-    expect(s.winners).toEqual([first]);
-    expect(netWorth(s.players[first], s.prices)).toBeGreaterThan(START_CASH);
+  it('runs a forced auction where the winner pays the seller', () => {
+    const g = setup(['a', 'b', 'c']);
+    const [seller, b, c] = g.pub().order;
+    const riska = company('Riska');
+    g.host.owner[riska] = seller;
+    g.rollTo(30, 3);
+    expect(g.pub().step).toBe('auctionPick');
+    g.act(seller, { type: 'AUCTION_PICK', company: riska });
+    expect(g.pub().auction?.bidders).toEqual([b, c, seller]);
+    g.act(c, { type: 'BID', amount: 100_000 }); // not c's turn
+    g.act(b, { type: 'BID', amount: 102_000 });
+    expect(g.pub().auction?.high).toBe(102_000);
+    g.act(c, { type: 'PASS' });
+    g.act(seller, { type: 'PASS' });
+    expect(g.pub().auction).toBeNull();
+    expect(g.pub().owner[riska]).toBe(b);
+    expect(g.pub().players[b].cash).toBe(START_CASH - 102_000);
+    expect(g.pub().players[seller].cash).toBe(START_CASH + 102_000);
   });
 
-  it('ends at the end of the round when someone reaches the target', () => {
-    const g = setup(['vip', 'b'], { length: 'target', target: 20_000 });
-    const [first] = g.pub().order;
-    g.roll(4, 'down', 30);
-    g.act(first, { type: 'BUY', company: 'shipping', qty: 140 });
-    g.end();
-    let turns = 0;
-    while (g.pub().phase !== 'gameOver' && turns++ < 40) {
-      g.roll(4, 'up', 30);
-      g.end();
-    }
+  it('fines a bluffing bidder and reruns the auction without them', () => {
+    const g = setup(['a', 'b', 'c']);
+    const [seller, b, c] = g.pub().order;
+    const riska = company('Riska');
+    g.host.owner[riska] = seller;
+    g.rollTo(30, 3);
+    g.act(seller, { type: 'AUCTION_PICK', company: riska });
+    g.act(b, { type: 'BID', amount: 900_000 });
+    g.act(c, { type: 'PASS' });
+    g.act(seller, { type: 'PASS' });
+    expect(g.pub().step).toBe('auctionPay');
+    g.act(b, { type: 'PAY' }); // can't afford it
+    g.act(b, { type: 'BLUFF' });
+    expect(g.pub().players[b].cash).toBe(START_CASH - BLUFF_FINE);
+    expect(g.pub().step).toBe('auction');
+    expect(g.pub().auction?.bidders).toEqual([c, seller]);
+  });
+
+  it('does not count money from sales towards winning', () => {
+    const g = setup(['a', 'b'], { target: 2_000_000 });
+    const id = g.pub().current!;
+    g.host.players[id].cash = 1_990_000;
+    g.host.owner[company('Kvarteret')] = id;
+    g.rollTo(40, 1); // cash machine
+    g.act(id, { type: 'SELL', company: company('Kvarteret') });
+    expect(g.pub().players[id].cash).toBe(2_015_000);
+    g.host['piles'].atm = ['atmFee'];
+    g.act(id, { type: 'DONE' });
+    g.act(id, { type: 'END_TURN' });
+    expect(g.pub().phase).toBe('play');
+    expect(g.pub().current).not.toBe(id);
+  });
+
+  it('wins with enough capital', () => {
+    const g = setup(['a', 'b'], { target: 2_000_000 });
+    const id = g.pub().current!;
+    g.host.players[id].cash = 2_100_000;
+    g.rollTo(40, 2); // Service, unowned
+    g.act(id, { type: 'DONE' });
+    g.act(id, { type: 'END_TURN' });
     expect(g.pub().phase).toBe('gameOver');
-    expect(turns % 2).toBe(1);
-    expect(g.pub().winners).toEqual([first]);
+    expect(g.pub().winners).toEqual([id]);
   });
 
-  it('lets the VIP skip a disconnected player and handles players leaving and joining', () => {
-    const g = setup(['vip', 'b', 'c']);
-    const order = g.pub().order;
-    const cur = g.players.find((p) => p.id === order[0])!;
-    g.act('vip', { type: 'SKIP' });
-    expect(g.pub().current).toBe(order[0]);
-    cur.connected = false;
-    if (cur.id !== 'vip') {
-      g.act('vip', { type: 'SKIP' });
-      expect(g.pub().current).toBe(order[1]);
-    }
-    const leaving = g.pub().current!;
-    g.players.splice(g.players.findIndex((p) => p.id === leaving), 1);
-    g.players.push({ id: 'd', name: 'd', connected: true, isVip: false, colorIdx: 3 });
-    g.host.onPlayersChanged();
-    const s = g.pub();
-    expect(s.order).not.toContain(leaving);
-    expect(s.order.at(-1)).toBe('d');
-    expect(s.players.d.cash).toBe(START_CASH);
-    expect(s.phase).toBe('roll');
-    expect(s.current).not.toBe(leaving);
+  it('blocks ending the turn in debt while there is something to sell', () => {
+    const g = setup(['a', 'b']);
+    const [first, second] = g.pub().order;
+    g.host.owner[company('Riska')] = second;
+    g.host.built[company('Riska')] = true;
+    g.host.players[first].cash = 50_000;
+    g.rollTo(24, 6);
+    expect(g.pub().players[first].cash).toBe(-50_000);
+    g.act(first, { type: 'END_TURN' });
+    expect(g.pub().current).toBe(first);
+    g.act(first, { type: 'LOAN' });
+    g.act(first, { type: 'END_TURN' });
+    expect(g.pub().current).toBe(second);
   });
 });

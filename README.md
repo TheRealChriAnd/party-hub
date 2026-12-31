@@ -20,7 +20,7 @@ and the TV, every phone and the word list follow it.
 | 🗣️ **Word Rush** (*Ordjakten*) | 2–16 | Teams race the clock: describe the secret word to your teammates without saying it. |
 | 🏝️ **Everlands** | 3–6 | Settle islands, trade resources and sail to new shores. A trading and building game for 3–6 players. |
 | 🃏 **Cheeky Cards** (*Fräckt & Fyndigt*) | 3–16 | Fill in the blank with the funniest card from your hand. A judge (or everyone) picks the winner. |
-| 📈 **Stock Fever** (*Aktiefeber*) | 2–8 | Roll the dice to move the market, then buy low and sell high. The richest player wins. |
+| 📈 **Stock Fever** (*Aktiefeber*) | 2–6 | Race around the board buying companies, bank shares and funds. Be first to reach the target capital. |
 
 ## Run locally
 
@@ -265,17 +265,35 @@ src/games/<game-id>/  One folder per game (plugin)
 
 ### Stock Fever rules
 
-- Six fictional companies start at 100 and everyone starts with 10,000 in cash.
-- On your turn you roll three dice: **company**, **move** (up, up, down, down, dividend,
-  news) and **amount** (5–30). Prices stay between 10 and 300.
-- **Dividend:** if the stock trades at 100 or more, shareholders get the rolled amount per share.
-- **News:** a random headline moves one or more stocks, or hands out or takes cash.
-- After rolling you may buy and sell any shares, then you end your turn.
-- **Loans** (optional): borrow in steps of 1,000, up to 10,000. You pay 10% interest at the end
-  of each round. Unpaid interest is added to the loan.
-- **Game length** (chosen by the VIP): a fixed number of rounds, or race to a target fortune
-  (the game ends after the round in which someone reaches it). Net worth = cash + shares − loan.
-- The news cards are in src/games/stock-fever/news.ts. The texts are in strings.ts.
+A digital take on the classic Swedish stock-market board game, played on a 40-square board.
+
+- **Start:** every player gets 600,000. The board has 20 companies in 6 groups, 6 foreign banks and
+  special squares. Without a car you roll 1 die. The old banger (50,000) always rolls 2 dice.
+  The sports car (300,000) lets you choose 1 or 2.
+- **Companies:** buy an unowned company you land on, or pay rent to its owner. Rent doubles when
+  the owner has the whole group. On the **Build** square you may build on one of your companies,
+  which raises its rent.
+- **Foreign banks:** each bank sells 6 shares (numbered 1–6) and 6 funds. You may buy one share
+  and one fund per visit. When you land on a bank where you own shares, 2 dice decide whether a
+  share pays a dividend.
+- **Dividend squares:** *Swedish dividend* pays for one of your company groups, chosen by dice.
+  *Fund day* pays every fund holder of one bank, also chosen by a die.
+- **Cash machine:** deposit savings (steps of 100,000, up to 1,000,000), withdraw, or repay loans.
+  Then draw a card. You can take up to 3 loans of 50,000 at any time.
+- **Interest:** the *New rate* square rolls the rate (10–60 %). Everyone stops on **Market news**
+  at the end of each lap. There you earn interest on savings, pay interest on loans and draw a
+  news card.
+- **Cards:** three piles (cash machine, bank inspection and market news). The *Any card* square
+  lets you pick the pile. Insurance (150,000) protects you from the bad cards. The card texts
+  are original.
+- **Forced auction:** sell one of your companies to the highest bidder. Bids go up in steps of at
+  least 5,000, and two passes put you out. If the winner cannot pay, they are fined 50,000 for
+  bluffing and the auction is run again without them.
+- **Win:** at the end of your turn, have capital (cash + savings − loans) at or above the target
+  (default 4,000,000). Money from this turn's sales does not count. Or own a complete group and
+  reach the lower group target (default 1,500,000). The VIP sets both targets.
+- Card data and certificate values are in `src/games/stock-fever/rules.ts`. The texts are in
+  `strings.ts`.
 - On the phone, the Everlands map does not animate, to save battery. The TV keeps all the animations.
 
 ## Security & privacy
