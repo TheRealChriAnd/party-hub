@@ -317,7 +317,9 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   The VIP picks 3, 5 or 8 rounds and 60, 90 or 120 seconds of drawing time (default 90).
 - **Draw on your phone**, preferably in landscape. Use one finger to draw and two fingers to zoom
   and pan. Line ends snap to nearby lines. The ink is limited. Boost lines (amber) speed up the
-  sled but cost double ink. Undo, Clear and Test runs are unlimited.
+  sled but cost double ink. The Erase tool rubs out parts of a line and refunds the ink. Undo steps
+  back through every change (including erases and Clear). Test runs are unlimited. The TV shows the
+  course full-screen.
 - **Hand in** when you are happy. You can keep editing until everyone has handed in. When time
   runs out, the current drawing is handed in automatically.
 - **Showcase:** the TV replays every run one by one, starting with the lowest total score. The

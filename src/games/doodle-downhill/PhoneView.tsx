@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowRight, Check, Eraser, FastForward, Flag, Hourglass, Maximize2, Medal, Pencil, Play, RotateCcw, Send, Smartphone, Square, Trophy, Tv, Undo2, Zap,
+  ArrowRight, Check, Eraser, FastForward, Flag, Hourglass, Maximize2, Medal, Pencil, Play, RotateCcw, Send, Smartphone, Square, Trash2, Trophy, Tv, Undo2, Zap,
 } from 'lucide-react';
 import { playerColor } from '../../core/colors';
 import { useT } from '../../core/i18n';
 import { secondsLeft, useNow } from '../../core/ui';
 import type { PhoneGameProps } from '../types';
-import { finishStroke, smooth } from './geometry';
+import { eraseStrokes, finishStroke, smooth } from './geometry';
 import { levelById, type Level } from './levels';
 import { inkOf, polyLength, WORLD_H, WORLD_W, type Stroke } from './physics';
 import { applyView, fitView, type View } from './render';
@@ -75,6 +75,8 @@ function SetupView({ state, isVip, vipName, act }: { state: DdPublicState; isVip
 const SNAP = 12;
 const SAMPLE = 4;
 const MAX_ZOOM = 4;
+/** Eraser radius in screen (CSS) pixels. */
+const ERASER = 16;
 
 interface Cam {
   zoom: number;
@@ -131,7 +133,10 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
   const t = useT(STRINGS);
   const key = draftKey(state.round, level.id);
   const [strokes, setStrokes] = useState<Stroke[]>(() => loadDraft(key));
-  const [boost, setBoost] = useState(false);
+  const [mode, setMode] = useState<'line' | 'boost' | 'erase'>('line');
+  const boost = mode === 'boost';
+  /** Earlier versions of the drawing, for Undo. */
+  const [history, setHistory] = useState<Stroke[][]>([]);
   const [cam, setCam] = useState<Cam>(HOME);
   const [testAt, setTestAt] = useState<number | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
@@ -139,6 +144,20 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth);
   const pen = useRef<HTMLCanvasElement>(null);
   const live = useRef({ strokes, cam, submitted: false });
+  /** Replaces the drawing and remembers the old one for Undo. */
+  const commit = (next: Stroke[], before = live.current.strokes) => {
+    if (next === before) return;
+    setHistory((h) => [...h.slice(-49), before]);
+    live.current.strokes = next;
+    setStrokes(next);
+  };
+  const undo = () => {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    setHistory((h) => h.slice(0, -1));
+    live.current.strokes = prev;
+    setStrokes(prev);
+  };
   useEffect(() => {
     live.current.strokes = strokes;
     live.current.cam = cam;
@@ -189,7 +208,35 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     pointers: Map<number, { x: number; y: number }>;
     raw: number[] | null;
     pinch: { d: number; mx: number; my: number; cam: Cam } | null;
-  }>({ pointers: new Map(), raw: null, pinch: null });
+    /** Eraser position (world) and the drawing before this erase gesture. */
+    erase: { x: number; y: number; before: Stroke[] } | null;
+  }>({ pointers: new Map(), raw: null, pinch: null, erase: null });
+
+  /** Eraser radius in world pixels: a fingertip on screen, whatever the zoom. */
+  const eraserRadius = () => {
+    const c = pen.current;
+    return c ? ERASER / camView(live.current.cam, c.clientWidth, c.clientHeight).scale : 40;
+  };
+
+  /** Erases along the finger's path from the last position, so fast swipes leave no gaps. */
+  const eraseTo = (x: number, y: number) => {
+    const er = gesture.current.erase;
+    if (!er) return;
+    const r = eraserRadius();
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - er.x, y - er.y) / (r / 2)));
+    let next = live.current.strokes;
+    for (let i = 1; i <= steps; i++) {
+      const cut = eraseStrokes(next, er.x + ((x - er.x) * i) / steps, er.y + ((y - er.y) * i) / steps, r);
+      if (cut.length <= MAX_STROKES) next = cut;
+    }
+    er.x = x;
+    er.y = y;
+    if (next !== live.current.strokes) {
+      live.current.strokes = next;
+      setStrokes(next);
+    }
+    drawPen();
+  };
 
   const drawPen = () => {
     const c = pen.current;
@@ -205,6 +252,19 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     if (!g) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
+    const er = gesture.current.erase;
+    if (er) {
+      const v = camView(live.current.cam, c.clientWidth, c.clientHeight);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.beginPath();
+      g.arc(er.x * v.scale + v.x, er.y * v.scale + v.y, ERASER, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(251,113,133,0.15)';
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.8)';
+      g.lineWidth = 1.5;
+      g.stroke();
+      return;
+    }
     const raw = gesture.current.raw;
     if (!raw || raw.length < 4) return;
     const v = camView(live.current.cam, c.clientWidth, c.clientHeight);
@@ -237,7 +297,7 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     const total = live.current.strokes.reduce((n, s) => n + s.pts.length / 2, 0) + pts.length / 2;
     if (live.current.strokes.length >= MAX_STROKES || total > MAX_POINTS) return;
     navigator.vibrate?.(8);
-    setStrokes((s) => [...s, toStroke(pts, boost)]);
+    commit([...live.current.strokes, toStroke(pts, boost)]);
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -246,10 +306,20 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     const g = gesture.current;
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (g.pointers.size === 1) {
-      g.raw = toWorld(e);
+      if (mode === 'erase') {
+        const [x, y] = toWorld(e);
+        g.erase = { x, y, before: live.current.strokes };
+        eraseTo(x, y);
+      } else {
+        g.raw = toWorld(e);
+      }
     } else if (g.pointers.size === 2) {
-      // A second finger turns the stroke into a pinch.
+      // A second finger turns the stroke (or erase) into a pinch.
       g.raw = null;
+      if (g.erase) {
+        commit(live.current.strokes, g.erase.before);
+        g.erase = null;
+      }
       drawPen();
       const [p, q] = [...g.pointers.values()];
       g.pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2, cam: live.current.cam };
@@ -273,6 +343,11 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
       const mx = (p.x + q.x) / 2 - r.left;
       const my = (p.y + q.y) / 2 - r.top;
       setCam(clampCam({ zoom, cx: wx - (mx - r.width / 2) / scale, cy: wy - (my - r.height / 2) / scale }));
+      return;
+    }
+    if (g.erase) {
+      const [ex, ey] = toWorld(e);
+      eraseTo(ex, ey);
       return;
     }
     const raw = g.raw;
@@ -300,6 +375,14 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
     if (!g.pointers.delete(e.pointerId)) return;
     if (g.pinch) {
       if (g.pointers.size === 0) g.pinch = null;
+      return;
+    }
+    if (g.erase) {
+      if (g.pointers.size === 0) {
+        commit(live.current.strokes, g.erase.before);
+        g.erase = null;
+        drawPen();
+      }
       return;
     }
     if (g.pointers.size === 0) finish();
@@ -355,18 +438,21 @@ function Studio({ state, level, color, act, tvNow }: { state: DdPublicState; lev
       </div>
       <div className="flex items-center gap-1 px-2 py-1">
         <div className="flex rounded-xl border border-white/10 p-0.5">
-          <button className={`${tool} ${!boost ? 'bg-white/10 text-white' : ''}`} onClick={() => setBoost(false)} disabled={testing}>
+          <button className={`${tool} ${mode === 'line' ? 'bg-white/10 text-white' : ''}`} onClick={() => setMode('line')} disabled={testing}>
             <Pencil className="size-4" /> {t.pen}
           </button>
-          <button className={`${tool} ${boost ? 'bg-accent/20 text-accent' : ''}`} onClick={() => setBoost(true)} disabled={testing} title={t.boostHint}>
+          <button className={`${tool} ${boost ? 'bg-accent/20 text-accent' : ''}`} onClick={() => setMode('boost')} disabled={testing} title={t.boostHint}>
             <Zap className="size-4" /> {t.boost}
           </button>
+          <button className={`${tool} ${mode === 'erase' ? 'bg-rose-400/20 text-rose-200' : ''}`} onClick={() => setMode('erase')} disabled={testing} title={t.eraseHint}>
+            <Eraser className="size-4" /> {t.erase}
+          </button>
         </div>
-        <button className={tool} onClick={() => setStrokes((s) => s.slice(0, -1))} disabled={testing || strokes.length === 0}>
+        <button className={tool} onClick={undo} disabled={testing || history.length === 0}>
           <Undo2 className="size-4" /> {t.undo}
         </button>
-        <button className={tool} onClick={() => setStrokes([])} disabled={testing || strokes.length === 0}>
-          <Eraser className="size-4" /> {t.clear}
+        <button className={tool} onClick={() => commit([])} disabled={testing || strokes.length === 0}>
+          <Trash2 className="size-4" /> {t.clear}
         </button>
         {cam.zoom > 1.01 && (
           <button className={tool} onClick={() => setCam(HOME)}>
