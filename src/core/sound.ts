@@ -1,5 +1,5 @@
 // All sound effects are synthesized with the Web Audio API — no audio files to download.
-export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash' | 'gunshot';
+export type SoundName = 'join' | 'select' | 'start' | 'correct' | 'skip' | 'tick' | 'end' | 'win' | 'dice' | 'build' | 'coins' | 'turn' | 'trade' | 'threat' | 'fanfare' | 'laugh' | 'star' | 'card' | 'whoosh' | 'crash' | 'gunshot' | 'boing' | 'splat' | 'wipeout' | 'rattle' | 'rocket' | 'quack' | 'pop' | 'zoom' | 'react';
 
 let ctx: AudioContext | null = null;
 
@@ -180,6 +180,53 @@ export function playSound(name: SoundName): void {
       noise(c, t + 1.3, 0.09, 5000, 1500, 1, 0.5);
       tone(c, 160, t + 1.3, 0.45, { type: 'sine', volume: 0.7, slideTo: 38 });
       noise(c, t + 1.33, 0.9, 1400, 120, 0.45, 0.6);
+      break;
+    case 'boing':
+      // Trampoline spring.
+      tone(c, 180, t, 0.45, { type: 'sine', volume: 0.35, slideTo: 720 });
+      tone(c, 90, t, 0.3, { type: 'triangle', volume: 0.15, slideTo: 360 });
+      [0, 1, 2, 3, 4].forEach((i) => tone(c, 420 + (i % 2) * 90, t + 0.05 + i * 0.05, 0.05, { type: 'sine', volume: 0.06 }));
+      break;
+    case 'splat':
+      // Wet cartoon splat.
+      noise(c, t, 0.22, 900, 140, 0.8, 0.6);
+      tone(c, 220, t, 0.15, { type: 'sine', volume: 0.35, slideTo: 60 });
+      break;
+    case 'wipeout':
+      // Slide whistle down, a splat, then a sad trombone.
+      tone(c, 1500, t, 0.6, { type: 'sine', volume: 0.22, slideTo: 260 });
+      noise(c, t + 0.6, 0.25, 900, 140, 0.8, 0.6);
+      tone(c, 200, t + 0.6, 0.18, { type: 'sine', volume: 0.35, slideTo: 55 });
+      [311, 294, 277].forEach((f, i) => tone(c, f, t + 0.95 + i * 0.32, 0.3, { type: 'sawtooth', volume: 0.08, slideTo: f * 0.97 }));
+      tone(c, 262, t + 1.91, 0.9, { type: 'sawtooth', volume: 0.09, slideTo: 233 });
+      break;
+    case 'rattle':
+      // Shopping cart wheels on a bump.
+      for (let i = 0; i < 6; i++) tone(c, 700 + ((i * 263) % 400), t + i * 0.035, 0.03, { type: 'square', volume: 0.035 });
+      break;
+    case 'rocket':
+      // Rocket ignition hiss.
+      noise(c, t, 0.9, 3000, 700, 0.35, 0.5);
+      tone(c, 70, t, 0.8, { type: 'sawtooth', volume: 0.05, slideTo: 110 });
+      break;
+    case 'quack':
+      tone(c, 620, t, 0.09, { type: 'sawtooth', volume: 0.07, slideTo: 420 });
+      tone(c, 580, t + 0.11, 0.12, { type: 'sawtooth', volume: 0.07, slideTo: 380 });
+      break;
+    case 'pop':
+      // Bowling pins / snowmen scattering.
+      tone(c, 900, t, 0.06, { type: 'square', volume: 0.08, slideTo: 300 });
+      [0, 1, 2].forEach((i) => tone(c, 1300 + i * 400, t + 0.04 + i * 0.04, 0.05, { type: 'triangle', volume: 0.1 }));
+      noise(c, t, 0.2, 2500, 800, 0.3, 1);
+      break;
+    case 'zoom':
+      // Boost pad.
+      tone(c, 300, t, 0.35, { type: 'sawtooth', volume: 0.1, slideTo: 1400 });
+      noise(c, t, 0.35, 800, 4000, 0.3, 1);
+      break;
+    case 'react':
+      tone(c, 1046, t, 0.08, { type: 'triangle', volume: 0.12 });
+      tone(c, 1568, t + 0.05, 0.12, { type: 'triangle', volume: 0.1 });
       break;
     case 'win':
       [523, 659, 784, 659, 784, 1047].forEach((f, i) =>

@@ -7,7 +7,9 @@ import { PlayerChip, secondsLeft, useNow } from '../../core/ui';
 import type { TVGameProps } from '../types';
 import { levelById, LEVELS, type Level } from './levels';
 import type { Stroke } from './physics';
-import { INTRO_MS, type DdPublicState, type PublicRun, type Score } from './rules';
+import { CRASH_MS, INTRO_MS, STYLE_POINTS, styleOf, type DdPublicState, type PublicRun, type Reaction, type Score } from './rules';
+import { Splatter } from './splatter';
+import { REACTION_COLORS, REACTION_ICONS, VehicleIcon } from './VehicleIcon';
 import { Contract } from './Contract';
 import { RunCanvas, type Hud } from './RunCanvas';
 import { STRINGS } from './strings';
@@ -164,6 +166,7 @@ function Drawing({ state, lobby, level, player, tvNow }: { state: DdPublicState;
 function Breakdown({ score, run }: { score: Score; run: PublicRun }) {
   const t = useT(STRINGS);
   const rows = (['flips', 'extra', 'goal', 'ink', 'contract'] as const).filter((k) => score[k] > 0);
+  const style = styleOf(run);
   return (
     <div className="flex flex-col gap-1.5 text-2xl">
       {rows.map((k, i) => (
@@ -172,12 +175,51 @@ function Breakdown({ score, run }: { score: Score; run: PublicRun }) {
           <span className="font-semibold tabular-nums">+{score[k]}</span>
         </div>
       ))}
+      {style > 0 && (
+        <div key={style} className="animate-bump flex items-center justify-between gap-10 text-fuchsia-200">
+          <span>{t.style}</span>
+          <span className="font-semibold tabular-nums">+{style}</span>
+        </div>
+      )}
       {run.result.status !== 'goal' && score.flips + score.extra > 0 && <div className="text-lg text-white/45">{t.halfPoints}</div>}
       <div className="animate-enter-scale mt-2 flex items-center justify-between gap-10 border-t border-white/10 pt-3 text-4xl font-semibold"
         style={{ animationDelay: `${300 + rows.length * 140}ms` }}>
-        <span>{t.pts(score.total)}</span>
+        <span>{t.pts(score.total + style)}</span>
         <span className="text-xl text-white/45">{t.inkUsed(run.ink)}</span>
       </div>
+    </div>
+  );
+}
+
+/** A cheap per-string number, so each voter's burst rises at its own spot. */
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** Each crowd reaction bursts up from the bottom of the screen (pure CSS, so it costs nothing per frame). */
+function Reactions({ votes, player }: { votes: Record<string, Reaction>; player: Lookup }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {Object.entries(votes).map(([voter, r]) => {
+        const Icon = REACTION_ICONS[r];
+        const h = hash(voter);
+        const x = 12 + (h % 76);
+        const p = player(voter);
+        return (
+          <div key={voter}>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="dd-react absolute bottom-24" style={{
+                left: `${x + ((i * 37 + h) % 9) - 4}%`, animationDelay: `${i * 160}ms`,
+                ['--dx' as string]: `${((h >> (i + 2)) % 120) - 60}px`,
+              }}>
+                <Icon className={`${i === 0 ? 'size-20' : 'size-12'} ${REACTION_COLORS[r]} drop-shadow-[0_4px_12px_rgb(0_0_0/0.6)]`} strokeWidth={2} />
+              </div>
+            ))}
+            <div className="dd-react absolute bottom-20 rounded-full bg-zinc-900/90 px-3 py-1 text-lg font-semibold whitespace-nowrap"
+              style={{ left: `${x}%`, ['--dx' as string]: '0px', color: playerColor(p?.colorIdx ?? 0) }}>
+              {p?.name} +{STYLE_POINTS}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -187,17 +229,21 @@ function Showcase({ state, lobby, level, player, tvNow }: { state: DdPublicState
   const run = state.runs[state.runIndex];
   const now = useNow(250, tvNow);
   const [hud, setHud] = useState<Hud | null>(null);
+  // Crash marks stay for the whole round, so later riders pass everyone's wipeouts (the component is keyed by round).
+  const [splatter] = useState(() => new Splatter());
   const flip = useCallback((back: boolean) => t.plusFlip(back), [t]);
   if (!run) return null;
   const p = player(run.playerId);
   const color = playerColor(p?.colorIdx ?? 0);
   const intro = now < state.runStartsAt + INTRO_MS;
-  const ended = !!hud && hud.status !== 'running';
+  // After a crash the rider tumbles for a while before the result shows.
+  const ended = !!hud && hud.status !== 'running' && (hud.status !== 'crash' || now >= state.runStartsAt + INTRO_MS + run.ms + CRASH_MS);
   return (
     <FullBleed
       canvas={
         <RunCanvas key={`${state.round}-${state.runIndex}`} level={level} strokes={run.strokes} color={color}
-          startAt={state.runStartsAt + INTRO_MS} clock={tvNow} onHud={setHud} labels={{ flip }} className="size-full" />
+          startAt={state.runStartsAt + INTRO_MS} clock={tvNow} onHud={setHud} labels={{ flip }} vehicle={run.vehicle} splatter={splatter} name={p?.name}
+          className="size-full" />
       }
       top={
         <>
@@ -216,9 +262,14 @@ function Showcase({ state, lobby, level, player, tvNow }: { state: DdPublicState
           <div className="animate-enter-scale flex flex-col items-center gap-4 rounded-3xl border border-white/10 bg-zinc-900/90 px-14 py-8">
             <div className="eyebrow text-xl">{t.upNext}</div>
             {p && <PlayerChip player={p} size="lg" />}
+            <div className="flex items-center gap-3 text-2xl text-white/70">
+              <VehicleIcon id={run.vehicle} color={color} className="size-16" />
+              {t.vehicles[run.vehicle]}
+            </div>
           </div>
         </div>
       )}
+      {!intro && <Reactions key={state.runIndex} votes={run.votes} player={player} />}
       {ended && hud && (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/45">
           <div className="animate-enter-scale flex min-w-[26rem] flex-col gap-4 rounded-3xl border border-white/10 bg-zinc-900/95 px-10 py-7 text-left shadow-2xl">

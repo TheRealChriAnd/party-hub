@@ -2,6 +2,8 @@
 // The simulation only uses + − × ÷ and Math.sqrt, which JavaScript defines exactly, never sin/cos/atan2.
 // So every phone, laptop and Chromecast computes the same run, bit for bit.
 
+import { vehicleOf, type Vehicle, type VehicleId } from './vehicles';
+
 export const WORLD_W = 1600;
 export const WORLD_H = 900;
 export const FPS = 60;
@@ -16,16 +18,22 @@ export const SKI_R = 4;
 const TOUCH = 2;
 export const HEAD_UP = 27;
 export const HEAD_R = 7;
-const TORSO_UP = 15;
-const TORSO_R = 5;
-const GRAVITY = 1000;
-/** Keeps a point from moving more than its radius per substep, so it can never pass through a line. */
-const MAX_SPEED = 1150;
+export const GRAVITY = 1000;
 /** Share of the sliding speed lost per second on a line. */
 const FRICTION = 0.12;
 const DRAG = 0.02;
 /** Push per second along boost lines, in the direction the sled is going. */
 const BOOST = 1400;
+/** Trampolines send a ski back 1.6× as fast as it came in, and always at least this fast. */
+const BOUNCE_E = 1.6;
+const BOUNCE_MIN = 560;
+const BOUNCE_MAX = 1000;
+/** One-off push from a boost pad (px/s). */
+const PAD_KICK = 420;
+/** Updraft fans push up with 1.3× gravity, so the net pull is upwards. */
+export const FAN_LIFT = 1.3;
+/** Nothing may move faster than this per substep (well under the ski radius). */
+const SPEED_CAP = 1800;
 /** Landing more than 65° off the slope is a wipeout. */
 const LAND_COS = 0.4226;
 const TWO_PI = 6.283185307179586;
@@ -54,6 +62,9 @@ export type Status = 'running' | 'goal' | 'crash' | 'fell' | 'stalled' | 'timeou
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
+/** Decorations the sled can plough through. Only drawn, never part of the physics. */
+export interface Prop { x: number; y: number; kind: 'pins' | 'snowman' }
+
 /** The fixed parts of a level. Polylines are flat [x0, y0, x1, y1, …] arrays in the 1600 × 900 world. */
 export interface Course {
   /** Where the rear ski starts (on the line) and the direction the sled faces. */
@@ -61,6 +72,13 @@ export interface Course {
   ground: number[][];
   hazards: number[][];
   goal: Rect;
+  /** Trampolines: solid lines that throw the sled back up. */
+  bouncers?: number[][];
+  /** Boost pads: a one-off kick forward. */
+  pads?: number[][];
+  /** Updraft fans: zones with an upward wind. */
+  fans?: Rect[];
+  props?: Prop[];
 }
 
 export interface Stroke {
@@ -74,6 +92,8 @@ export type SimEvent =
   | { type: 'flip'; back: boolean }
   | { type: 'land'; front: number; back: number }
   | { type: 'crash'; lost: number }
+  | { type: 'bounce' }
+  | { type: 'pad' }
   | { type: 'goal' };
 
 export interface RunResult {
@@ -86,6 +106,11 @@ export interface RunResult {
 const GROUND = 0;
 const BOOSTER = 1;
 const HAZARD = 2;
+const BOUNCER = 3;
+const PAD = 4;
+
+/** What the ragdoll hits: the push out of a line and whether it was a trampoline. */
+export interface Contact { nx: number; ny: number; depth: number; bounce: boolean }
 
 interface Seg {
   x1: number; y1: number; dx: number; dy: number; len2: number; kind: number;
@@ -156,6 +181,7 @@ export function inkOf(strokes: readonly Stroke[]): number {
 interface Point {
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   touch: boolean; nx: number; ny: number; boost: Seg | null;
+  bounce: boolean; pad: Seg | null;
   /** The segment it touched last. */
   seg: number;
   /** How far collisions pushed it this substep. */
@@ -172,7 +198,7 @@ function reversed(p: readonly number[]): number[] {
 }
 
 const point = (x: number, y: number, vx: number, vy: number): Point =>
-  ({ x, y, px: x, py: y, vx, vy, touch: false, nx: 0, ny: 0, boost: null, seg: -1, cx: 0, cy: 0, ride: -1 });
+  ({ x, y, px: x, py: y, vx, vy, touch: false, nx: 0, ny: 0, boost: null, bounce: false, pad: null, seg: -1, cx: 0, cy: 0, ride: -1 });
 
 export class Sim {
   readonly a: Point;
@@ -203,13 +229,20 @@ export class Sim {
   /** The segment the sled touched last before taking off. */
   private lastSeg = -1;
   private grid = new Grid();
+  /** Set while a ski is on a boost pad, so each pad kicks once. */
+  private onPad = false;
+  private bounced = false;
 
   private course: Course;
+  readonly vehicle: Vehicle;
 
-  constructor(course: Course, strokes: readonly Stroke[]) {
+  constructor(course: Course, strokes: readonly Stroke[], vehicle?: VehicleId) {
     this.course = course;
+    this.vehicle = vehicleOf(vehicle);
     for (const line of course.ground) this.addLine(line, GROUND);
     for (const line of course.hazards) this.addLine(line, HAZARD);
+    for (const line of course.bouncers ?? []) this.addLine(line, BOUNCER);
+    for (const line of course.pads ?? []) this.addLine(line, PAD);
     for (const s of strokes) {
       // Lines ride on their left side, so a stroke drawn right to left is turned around (its top stays up).
       const p = s.pts;
@@ -320,7 +353,7 @@ export class Sim {
           p.seg = i;
           p.nx += s.nx;
           p.ny += s.ny;
-          if (s.kind === BOOSTER) p.boost = s;
+          this.mark(p, s);
           continue;
         }
       }
@@ -350,19 +383,56 @@ export class Sim {
       p.seg = i;
       p.nx += ex;
       p.ny += ey;
-      if (s.kind === BOOSTER) p.boost = s;
+      this.mark(p, s);
     }
+  }
+
+  private mark(p: Point, s: Seg): void {
+    if (s.kind === BOOSTER) p.boost = s;
+    else if (s.kind === BOUNCER) p.bounce = true;
+    else if (s.kind === PAD) p.pad = s;
+  }
+
+  /** The deepest overlap of a circle with any line (both sides solid). Used by the crash ragdoll; never by the run. */
+  probe(x: number, y: number, r: number): Contact | null {
+    const cell = this.grid.at(x, y);
+    if (!cell) return null;
+    let best: Contact | null = null;
+    for (const i of cell) {
+      const s = this.segs[i];
+      let t = ((x - s.x1) * s.dx + (y - s.y1) * s.dy) / s.len2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = x - (s.x1 + s.dx * t);
+      const ey = y - (s.y1 + s.dy * t);
+      const d2 = ex * ex + ey * ey;
+      if (d2 >= r * r || d2 < 1e-12) continue;
+      const d = Math.sqrt(d2);
+      if (!best || r - d > best.depth) best = { nx: ex / d, ny: ey / d, depth: r - d, bounce: s.kind === BOUNCER };
+    }
+    return best;
   }
 
   private substep(): void {
     const { a, b } = this;
+    const v = this.vehicle;
+    const fans = this.course.fans;
+    const [fx, fy] = this.dir();
     for (const p of [a, b]) {
       if (p.boost) {
         const s = p.vx * p.boost.tx + p.vy * p.boost.ty >= 0 ? BOOST * DT : -BOOST * DT;
         p.vx += p.boost.tx * s;
         p.vy += p.boost.ty * s;
       }
-      p.vy += GRAVITY * DT;
+      if (v.thrust && p.touch) {
+        p.vx += fx * v.thrust * DT;
+        p.vy += fy * v.thrust * DT;
+      }
+      p.vy += GRAVITY * v.gravity * DT;
+      if (fans) {
+        for (const f of fans) {
+          if (p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) p.vy -= GRAVITY * v.gravity * FAN_LIFT * DT;
+        }
+      }
       p.px = p.x;
       p.py = p.y;
       p.cx = 0;
@@ -386,10 +456,14 @@ export class Sim {
         p.nx = 0;
         p.ny = 0;
         p.boost = null;
+        p.bounce = false;
+        p.pad = null;
       }
       this.collide(a);
       this.collide(b);
     }
+    /** A trampoline hit: its normal and the speed the sled leaves at. */
+    let spring: [number, number, number] | null = null;
     for (const p of [a, b]) {
       // Pushing a ski out of a line must not fling it off again, so that push is no velocity.
       let vx = (p.x - p.px - p.cx) / DT;
@@ -400,7 +474,13 @@ export class Sim {
           const nx = p.nx / n;
           const ny = p.ny / n;
           const vn = vx * nx + vy * ny;
-          if (vn < 0) {
+          if (vn < 0 && p.bounce) {
+            const out = Math.min(BOUNCE_MAX, Math.max(-vn * BOUNCE_E, BOUNCE_MIN));
+            vx += nx * (out - vn);
+            vy += ny * (out - vn);
+            this.bounced = true;
+            if (!spring || out > spring[2]) spring = [nx, ny, out];
+          } else if (vn < 0) {
             const v2 = vx * vx + vy * vy;
             vx -= nx * vn;
             vy -= ny * vn;
@@ -415,23 +495,51 @@ export class Sim {
             }
           }
         }
-        vx *= 1 - FRICTION * DT;
-        vy *= 1 - FRICTION * DT;
+        vx *= 1 - FRICTION * v.friction * DT;
+        vy *= 1 - FRICTION * v.friction * DT;
       }
       vx *= 1 - DRAG * DT;
       vy *= 1 - DRAG * DT;
       const sp = Math.sqrt(vx * vx + vy * vy);
-      if (sp > MAX_SPEED) {
-        vx *= MAX_SPEED / sp;
-        vy *= MAX_SPEED / sp;
+      if (sp > v.maxSpeed) {
+        vx *= v.maxSpeed / sp;
+        vy *= v.maxSpeed / sp;
       }
       p.vx = vx;
       p.vy = vy;
     }
+    if (spring) {
+      // The whole sled bounces, not just the ski that hit (the stick would otherwise soak most of it up).
+      const [nx, ny, out] = spring;
+      for (const p of [a, b]) {
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn < out) {
+          p.vx += nx * (out - vn);
+          p.vy += ny * (out - vn);
+        }
+      }
+    }
+    const pad = a.pad ?? b.pad;
+    if (pad && !this.onPad) {
+      // Kick along the pad, the way the sled is going.
+      const [vx, vy] = this.velocity();
+      const k = vx * pad.tx + vy * pad.ty >= 0 ? PAD_KICK : -PAD_KICK;
+      for (const p of [a, b]) {
+        p.vx += pad.tx * k;
+        p.vy += pad.ty * k;
+        const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+        if (sp > SPEED_CAP) {
+          p.vx *= SPEED_CAP / sp;
+          p.vy *= SPEED_CAP / sp;
+        }
+      }
+      this.events.push({ type: 'pad' });
+    }
+    this.onPad = !!pad;
     // The rider's body and head must not hit anything.
     const [ux, uy] = this.up();
     const [mx, my] = this.mid();
-    if (this.touches(mx + ux * HEAD_UP, my + uy * HEAD_UP, HEAD_R, mx, my) || this.touches(mx + ux * TORSO_UP, my + uy * TORSO_UP, TORSO_R, mx, my)) {
+    if (this.touches(mx + ux * v.headUp, my + uy * v.headUp, v.headR, mx, my) || this.touches(mx + ux * v.torsoUp, my + uy * v.torsoUp, v.torsoR, mx, my)) {
       this.crashed = true;
     }
   }
@@ -441,7 +549,8 @@ export class Sim {
    * Real riders keep it (they lean into the jump), so the sled leaves with the turn rate of the curve.
    */
   private keepSpin(spin: number): void {
-    const w = spin < -MAX_SPIN ? -MAX_SPIN : spin > MAX_SPIN ? MAX_SPIN : spin;
+    const k = spin * this.vehicle.spin;
+    const w = k < -MAX_SPIN ? -MAX_SPIN : k > MAX_SPIN ? MAX_SPIN : k;
     const [vx, vy] = this.velocity();
     const [mx, my] = this.mid();
     for (const p of [this.a, this.b]) {
@@ -499,6 +608,7 @@ export class Sim {
   step(): void {
     if (this.status !== 'running') return;
     this.events = [];
+    this.bounced = false;
     const [ux0, uy0] = this.dir();
     let touched = false;
     let nx = 0;
@@ -519,6 +629,7 @@ export class Sim {
       }
     }
     this.frame++;
+    if (this.bounced) this.events.push({ type: 'bounce' });
     this.grounded = touched;
     this.boosting = boosting;
     if (this.crashed) return this.crash();
@@ -591,8 +702,8 @@ export class Sim {
 }
 
 /** Runs a whole track without drawing anything (the TV scores every run this way). */
-export function simulate(course: Course, strokes: readonly Stroke[]): RunResult {
-  const sim = new Sim(course, strokes);
+export function simulate(course: Course, strokes: readonly Stroke[], vehicle?: VehicleId): RunResult {
+  const sim = new Sim(course, strokes, vehicle);
   while (sim.status === 'running') sim.step();
   return sim.result();
 }

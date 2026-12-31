@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayerInfo } from '../../core/protocol';
 import type { GameHostContext } from '../types';
 import { DoodleDownhillHost } from './host';
-import { GRACE_MS, runLength, type DdAction, type DdPrivateState } from './rules';
+import { GRACE_MS, INTRO_MS, runLength, STYLE_POINTS, type DdAction, type DdPrivateState } from './rules';
 import solutions from './solutions.json';
 
 const SOLS = solutions as Record<string, number[][]>;
@@ -100,6 +100,47 @@ describe('Doodle Downhill host', () => {
     g.players[2].connected = false;
     g.host.onPlayersChanged();
     expect(g.pub().phase).toBe('showcase');
+  });
+
+  it('rides the chosen vehicle and adds crowd style points to the runner', () => {
+    const g = setup(['vip', 'b', 'c']);
+    g.act('vip', { type: 'BEGIN' });
+    g.act('vip', { type: 'SUBMIT', strokes: SOLS['first-flip'].map((pts) => ({ pts })), vehicle: 'bathtub' });
+    g.act('b', { type: 'SUBMIT', strokes: [{ pts: [300, 250, 600, 400] }], vehicle: 'rocket' as never });
+    g.act('vip', { type: 'HURRY' });
+    const [first, second] = g.pub().runs;
+    expect([first.vehicle, second.vehicle]).toEqual(['bathtub', 'classic']);
+
+    g.act('b', { type: 'REACT', reaction: 'chaos' }); // still in the intro
+    g.wait(INTRO_MS);
+    g.act(first.playerId, { type: 'REACT', reaction: 'clean' }); // not for your own run
+    g.act('c', { type: 'REACT', reaction: 'boring' as never });
+    g.act('c', { type: 'REACT', reaction: 'wipeout' });
+    g.act('c', { type: 'REACT', reaction: 'clean' }); // one each
+    const other = first.playerId === 'vip' ? 'b' : 'vip';
+    g.act(other, { type: 'REACT', reaction: 'chaos' });
+    expect(g.pub().runs[0].votes).toEqual({ c: 'wipeout', [other]: 'chaos' });
+    g.act('vip', { type: 'SKIP' });
+    expect(g.pub().scores[first.playerId]).toBe(first.score.total + 2 * STYLE_POINTS);
+  });
+
+  it('starts every game with a new match id', () => {
+    const g = setup(['vip']);
+    g.act('vip', { type: 'BEGIN' });
+    const first = g.pub().match;
+    g.solve('vip');
+    g.act('vip', { type: 'SKIP' });
+    for (let round = 1; round <= 3; round++) {
+      if (round > 1) {
+        g.solve('vip');
+        g.act('vip', { type: 'SKIP' });
+      }
+      g.act('vip', { type: 'NEXT_ROUND' });
+    }
+    g.act('vip', { type: 'PLAY_AGAIN' });
+    g.wait(10);
+    g.act('vip', { type: 'BEGIN' });
+    expect(g.pub().match).not.toBe(first);
   });
 
   it('crowns the winner after the last round', () => {

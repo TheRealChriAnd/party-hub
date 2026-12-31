@@ -96,6 +96,26 @@ const en = {
   playAgain: 'Play again',
   vipDecides: (name: string) => `${name} decides what happens next.`,
   sitOut: 'You joined mid-round – you draw from the next round.',
+  // Vehicles and the crowd
+  vehicle: 'Ride',
+  vehicles: {
+    classic: 'Wooden Sled',
+    cart: 'Shopping Cart',
+    bathtub: 'Bathtub on Skis',
+    wheelchair: 'Rocket Wheelchair',
+    portapotty: 'Porta-Potty',
+  } as Record<string, string>,
+  traits: {
+    classic: 'Well balanced',
+    cart: 'Flips easily, wobbly wheels',
+    bathtub: 'Heavy: slow on the flat, fast down steep drops',
+    wheelchair: 'Built-in rocket, high top speed',
+    portapotty: 'Tall and awkward – mind your head',
+  } as Record<string, string>,
+  reactions: { clean: 'Clean!', chaos: 'Pure chaos!', wipeout: '10/10 wipeout!' } as Record<string, string>,
+  react: 'Give a style point!',
+  reacted: 'Thanks for the style point!',
+  style: 'Style points',
 };
 
 const sv: typeof en = {
@@ -189,6 +209,25 @@ const sv: typeof en = {
   playAgain: 'Spela igen',
   vipDecides: (name) => `${name} bestämmer vad som händer sen.`,
   sitOut: 'Du kom in mitt i rundan – du ritar från nästa runda.',
+  vehicle: 'Fordon',
+  vehicles: {
+    classic: 'Träpulka',
+    cart: 'Kundvagn',
+    bathtub: 'Badkar på skidor',
+    wheelchair: 'Raketrullstol',
+    portapotty: 'Bajamaja',
+  },
+  traits: {
+    classic: 'Välbalanserad',
+    cart: 'Voltar lätt, vingliga hjul',
+    bathtub: 'Tung: seg på plan mark, snabb i branta backar',
+    wheelchair: 'Inbyggd raket, hög toppfart',
+    portapotty: 'Hög och klumpig – akta huvudet',
+  },
+  reactions: { clean: 'Snyggt!', chaos: 'Rent kaos!', wipeout: '10/10 krasch!' },
+  react: 'Ge stilpoäng!',
+  reacted: 'Tack för stilpoängen!',
+  style: 'Stilpoäng',
 };
 
 export const STRINGS: Dictionary<typeof en> = { en, sv };

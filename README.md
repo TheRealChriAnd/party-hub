@@ -327,6 +327,18 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
 - **Flips** count only when the sled lands cleanly on its skis. Crests throw the sled forward and
   kickers spin it backwards. Riding through a loop on the track is not a flip. Landing upside down
   or hitting a hazard is a crash.
+- **Rides:** tap the ride button in the toolbar to pick a Wooden Sled (balanced), Shopping Cart
+  (flips easily), Bathtub on Skis (heavy: slow on the flat, fast on steep drops), Rocket
+  Wheelchair (built-in thrust, high top speed) or Porta-Potty (tall and awkward). Your test runs
+  use the same ride, so they still match the TV exactly.
+- **Course props:** pink trampolines launch the sled, cyan boost pads give a kick forward, fans
+  blow you upward for extra air, and bowling pins and snowmen near the finish just scatter (they
+  never block a run).
+- **Wipeouts:** a crash throws the rider out as a ragdoll in slow motion. Every impact leaves a
+  cartoon splat, and a "RIP" tombstone marks where they stopped. The splats stay for everyone's
+  runs in the same round and are cleared at the next round.
+- **Style points:** while someone else's run plays, the other phones can tap Clean!, Pure chaos!
+  or 10/10 wipeout! once per run. Each vote gives that player +25 points, even if they crashed.
 - **Points:** +100 per required flip and +50 per extra flip. Without the finish, flips give half
   points. Reaching the flag gives +150, up to +50 for unused ink, and +100 for completing the whole
   contract.
