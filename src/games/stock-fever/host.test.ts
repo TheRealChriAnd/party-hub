@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerInfo } from '../../core/protocol';
 import type { GameHostContext } from '../types';
 import { StockFeverHost } from './host';
-import { BLUFF_FINE, COMPANIES, INSURANCE, START_CASH, moveTarget, type Settings, type WsAction } from './rules';
+import { BLUFF_FINE, COMPANIES, INSURANCE, START_CASH, capital, moveTarget, type Settings, type WsAction } from './rules';
 
 const company = (name: string) => COMPANIES.findIndex((c) => c.name === name);
 
@@ -265,6 +265,12 @@ describe('Stock Fever host', () => {
     g.act(id, { type: 'END_TURN' });
     expect(g.pub().phase).toBe('gameOver');
     expect(g.pub().winners).toEqual([id]);
+    const other = g.pub().order.find((o) => o !== id)!;
+    expect(g.pub().results).toEqual([id, other]);
+    const mine = g.host.getPrivateState(id)!.result!;
+    expect(mine.capital).toBe(capital(g.host.players[id]));
+    expect(JSON.stringify(g.pub())).not.toContain(String(mine.capital));
+    expect(g.host.getPrivateState(other)!.result!.capital).toBe(capital(g.host.players[other]));
   });
 
   it('blocks ending the turn in debt while there is something to sell', () => {

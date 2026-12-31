@@ -799,9 +799,7 @@ function Claim({ state, player, t }: { state: WsPublicState; player: Lookup; t: 
 }
 
 function GameOver({ state, player, t }: { state: WsPublicState; player: Lookup; t: Texts }) {
-  const res = state.results ?? {};
-  const ranked = [...state.order].sort((a, b) =>
-    (state.winners.includes(b) ? 1 : 0) - (state.winners.includes(a) ? 1 : 0) || (res[b]?.capital ?? 0) - (res[a]?.capital ?? 0));
+  const ranked = state.results ?? [];
   const winner = player(state.winners[0]);
   const vip = ranked.map((id) => player(id)).find((p) => p?.isVip);
   return (
@@ -813,17 +811,12 @@ function GameOver({ state, player, t }: { state: WsPublicState; player: Lookup; 
       <div className="flex flex-col gap-2.5">
         {ranked.map((id, i) => {
           const p = player(id);
-          const r = res[id];
-          if (!p || !r) return null;
+          if (!p) return null;
           return (
             <div key={id} className="animate-slide-in flex w-[44rem] items-center gap-4 rounded-2xl border border-white/[0.08] bg-zinc-900/85 px-5 py-2" style={{ animationDelay: `${300 + i * 90}ms` }}>
               <span className="w-8 text-2xl font-semibold text-white/40 tabular-nums">{i + 1}</span>
               {state.winners.includes(id) ? <Crown className="size-6 text-accent" /> : <Medal className="size-6 text-white/30" />}
               <PlayerChip player={p} size="lg" />
-              <div className="ml-auto flex flex-col items-end leading-tight">
-                <span className="text-3xl font-semibold tabular-nums">{t.money(r.capital)}</span>
-                <span className="text-sm text-white/45 tabular-nums">{t.worth(t.money(r.worth))}</span>
-              </div>
             </div>
           );
         })}

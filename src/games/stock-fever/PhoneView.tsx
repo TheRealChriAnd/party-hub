@@ -709,16 +709,19 @@ export default function StockFeverPhone({ state, privateState, lobby, me, sendAc
   if (state.phase === 'claim') return <ClaimView state={state} me={me} act={act} />;
 
   if (state.phase === 'gameOver') {
-    const res = state.results ?? {};
-    const score = (id: string) => res[id]?.capital ?? 0;
-    const ranked = [...state.order].sort((x, y) => (state.winners.includes(y) ? 1 : 0) - (state.winners.includes(x) ? 1 : 0) || score(y) - score(x));
-    const place = ranked.indexOf(me.id) + 1;
+    const mine = privateState?.result;
+    const place = (state.results ?? []).indexOf(me.id) + 1;
     const won = state.winners.includes(me.id);
     return (
       <Big>
         <IconBadge gold={won}>{won ? <Trophy className="size-9" strokeWidth={1.5} /> : <Medal className="size-9" strokeWidth={1.5} />}</IconBadge>
         <div className="text-3xl font-semibold tracking-tight">{won ? t.youWon : place > 0 ? t.place(place) : ''}</div>
-        {res[me.id] && <div className="text-2xl tabular-nums text-white/75">{t.money(res[me.id].capital)}</div>}
+        {mine && (
+          <div className="flex flex-col items-center leading-tight">
+            <div className="text-2xl tabular-nums text-white/75">{t.money(mine.capital)}</div>
+            <div className="text-sm tabular-nums text-white/45">{t.worth(t.money(mine.worth))}</div>
+          </div>
+        )}
         {me.isVip ? (
           <button className="btn btn-primary mt-2 w-full py-4 text-lg" onClick={() => act({ type: 'PLAY_AGAIN' })}>
             <RotateCcw className="size-5" /> {t.playAgain}

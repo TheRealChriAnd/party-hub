@@ -358,8 +358,8 @@ export interface WsPublicState {
   /** Public events, oldest first. */
   log: LogEntry[];
   winners: string[];
-  /** Everyone's money, revealed when the game is over. */
-  results: Record<string, { capital: number; worth: number }> | null;
+  /** Final placing when the game is over (winner first). Amounts stay private. */
+  results: string[] | null;
   /** Seats of a loaded game, while players pick theirs. */
   claim: ClaimSeat[] | null;
   seq: number;
@@ -372,6 +372,8 @@ export interface WsPrivateState extends Wallet {
   notes: LogEntry[];
   /** VIP only: the latest save. Null when there is nothing to keep. */
   save?: SfSave | null;
+  /** My own final money, once the game is over. */
+  result?: { capital: number; worth: number };
 }
 
 /** A game saved at the start of a turn. Players are stored by seat (index in the turn order). */
