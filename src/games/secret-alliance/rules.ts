@@ -90,7 +90,7 @@ export interface Ally {
 
 export interface Intel {
   id: string;
-  team: Team;
+  role: Role;
 }
 
 export interface SaPrivateState {
@@ -99,7 +99,7 @@ export interface SaPrivateState {
   allies: Ally[];
   /** Policy cards to choose from (President: 3, Chancellor: 2). */
   hand: Policy[];
-  /** Teams the player has learnt by investigating. */
+  /** Role cards the player has examined by investigating. */
   intel: Intel[];
   myVote: boolean | null;
 }

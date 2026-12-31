@@ -121,9 +121,19 @@ describe('Secret Alliance host', () => {
     g.pass('p1', ['red', 'red', 'red']);
     expect(g.pub().power).toBe('investigate');
     g.act('p0', { type: 'USE_POWER', id: 'p5' });
-    expect(g.priv('p0').intel).toEqual([{ id: 'p5', team: g.host.roles.p5 === 'blue' ? 'blue' : 'red' }]);
+    expect(g.priv('p0').intel).toEqual([{ id: 'p5', role: g.host.roles.p5 }]);
     expect(g.priv('p1').intel).toEqual([]);
-    expect(JSON.stringify(g.pub())).not.toContain('"team"');
+    expect(JSON.stringify(g.pub())).not.toContain(`"p5":"${g.host.roles.p5}"`);
+  });
+
+  it('investigating the Secret Leader reveals the exact role', () => {
+    const g = setup(9);
+    g.start();
+    const leader = Object.keys(g.host.roles).find((id) => g.host.roles[id] === 'leader')!;
+    [g.host.roles[leader], g.host.roles.p5] = [g.host.roles.p5, 'leader'];
+    g.pass('p1', ['red', 'red', 'red']);
+    g.act('p0', { type: 'USE_POWER', id: 'p5' });
+    expect(g.priv('p0').intel).toEqual([{ id: 'p5', role: 'leader' }]);
   });
 
   it('Blue wins when the Secret Leader is eliminated; other eliminations stay secret', () => {

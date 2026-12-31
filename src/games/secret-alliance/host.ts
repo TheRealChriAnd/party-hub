@@ -3,7 +3,7 @@ import { shuffle } from '../../core/ids';
 import type { GameHost, GameHostContext } from '../types';
 import {
   BLUE_TO_WIN, DECK, ENACTED_MS, MAX_PLAYERS, MAX_REJECTIONS, MIN_PLAYERS, POWER_RESULT_MS, RED_TO_WIN, VOTE_RESULT_MS,
-  redBoard, redCount, teamOf,
+  redBoard, redCount,
   type Intel, type Phase, type Policy, type Power, type Role, type SaAction, type SaPrivateState, type SaPublicState, type Team, type WinReason,
 } from './rules';
 
@@ -362,7 +362,7 @@ export class SecretAllianceHost implements GameHost {
         this.powerTarget = id;
         if (this.power === 'investigate') {
           this.investigated.add(id);
-          (this.intel[playerId] ??= []).push({ id, team: teamOf(this.roles[id]) });
+          (this.intel[playerId] ??= []).push({ id, role: this.roles[id] });
           this.ctx.sound('whoosh');
         } else if (this.power === 'choose') {
           this.chosenNext = this.seats.indexOf(id);
