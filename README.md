@@ -272,7 +272,8 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   special squares. Without a car you roll 1 die. The old banger (50,000) always rolls 2 dice.
   The sports car (300,000) lets you choose 1 or 2. Your piece walks, drives the old banger or the
   sports car along the street inside the board. Cars and insurance can be bought at any time in
-  your own turn, also after rolling.
+  your own turn, also after rolling. The faint chart in the middle of the board shows the interest
+  rate history.
 - **Companies:** buy an unowned company you land on, or pay rent to its owner. Rent doubles when
   the owner has the whole group (marked ×2 on the board). On the **Build** square you may build on one of your companies,
   which raises its rent.

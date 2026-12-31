@@ -254,6 +254,8 @@ export interface Settings {
 export const TARGET_OPTIONS = [2_000_000, 3_000_000, 4_000_000];
 export const GROUP_TARGET_OPTIONS = [1_000_000, 1_500_000, 2_000_000];
 export const BID_SECONDS_OPTIONS = [3, 5, 8, 10, 15];
+/** How many interest rates the TV chart remembers. */
+export const RATE_HISTORY = 40;
 export const DEFAULT_SETTINGS: Settings = { target: 4_000_000, groupTarget: 1_500_000, bidSeconds: 5 };
 
 /**
@@ -343,6 +345,8 @@ export interface WsPublicState {
   round: number;
   /** 1–6 (10–60 %). */
   rate: number;
+  /** Interest rate history, oldest first. */
+  rates: number[];
   players: Record<string, PlayerState>;
   /** Owner of each company (COMPANIES index). */
   owner: (string | null)[];
@@ -386,6 +390,8 @@ export interface SfSave {
   current: number;
   round: number;
   rate: number;
+  /** Older saves don't have it. */
+  rates?: number[];
   owner: (number | null)[];
   built: boolean[];
   shares: (number | null)[][];

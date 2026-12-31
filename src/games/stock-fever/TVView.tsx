@@ -194,16 +194,28 @@ function useWalk(targets: Record<string, number>) {
 
 // ---------- board geometry ----------
 
-const CORNER = 1.35;
-const TRACKS = [CORNER, ...Array<number>(9).fill(1), CORNER].map((n) => `${n}fr`).join(' ');
-/** Sidewalk, road width and road corner radius, in rem. */
-const WALK = 1.35;
+/**
+ * Corner squares are bigger than the ring and poke into the street, so the road bends around them.
+ * Everything below is in rem. The street box reaches PROTRUDE past the middle area, under the side squares' trimmed inner edge.
+ */
+const PROTRUDE = 2.4;
+const CORNER_W = 10.6;
+const CORNER_H = 6;
+const COLS = `${CORNER_W}rem repeat(9, minmax(0, 1fr)) ${CORNER_W}rem`;
+const ROWS = `${CORNER_H}rem repeat(9, minmax(0, 1fr)) ${CORNER_H}rem`;
+const GAP = 0.25;
+/** Sidewalk, road width, road outer corner radius and the corner squares' rounded inner corner. */
+const WALK = 1.2;
 const ROAD = 2.6;
-const RADIUS = 3.2;
+const RADIUS = 5;
+const TILE_ROUND = 1.6;
 const INNER = WALK + ROAD;
 const LANE = WALK + ROAD / 2;
+const K = 1 - Math.SQRT1_2;
+/** Where the lane's centre line crosses the diagonal at a bend, in street-box coordinates. */
 const LANE_CORNER = WALK + RADIUS - (RADIUS - ROAD / 2) * Math.SQRT1_2;
-const CORNER_RADIUS = '3.4rem';
+/** The sidewalk between a corner square and the bend. */
+const WALK_CORNER = (PROTRUDE - GAP - TILE_ROUND * K + WALK + RADIUS * K) / 2;
 
 /** Square 40 is top-left; 1–10 run along the top, 11–20 down the right, 21–30 along the bottom, 31–39 up the left. */
 function cellOf(sq: number): [row: number, col: number] {
@@ -219,9 +231,11 @@ interface Spot { x: [pct: number, rem: number]; y: [pct: number, rem: number]; s
 
 const mid = (k: number) => ((k + 0.5) / 9) * 100;
 
-/** A point inside the street area next to a square: d rem in from the outer edge (dc on corners). */
+/** A point in the street box next to a square: d rem in from the box's outer edge (dc on corners). */
 function spot(sq: number, d: number, dc: number): Spot {
   const f = mid;
+  d -= PROTRUDE;
+  dc -= PROTRUDE;
   if (sq === 40) return { x: [0, dc], y: [0, dc], side: 'top' };
   if (sq < 10) return { x: [f(sq - 1), 0], y: [0, d], side: 'top' };
   if (sq === 10) return { x: [100, -dc], y: [0, dc], side: 'right' };
@@ -235,19 +249,30 @@ function spot(sq: number, d: number, dc: number): Spot {
 const at = ([pct, rem]: [number, number]) => `calc(${pct}% + ${rem.toFixed(2)}rem)`;
 
 function cornerStyle(sq: number): CSSProperties {
-  if (sq === 40) return { borderBottomRightRadius: CORNER_RADIUS };
-  if (sq === 10) return { borderBottomLeftRadius: CORNER_RADIUS };
-  if (sq === 20) return { borderTopLeftRadius: CORNER_RADIUS };
-  if (sq === 30) return { borderTopRightRadius: CORNER_RADIUS };
+  const r = `${TILE_ROUND}rem`;
+  if (sq === 40) return { borderBottomRightRadius: r, zIndex: 2 };
+  if (sq === 10) return { borderBottomLeftRadius: r, zIndex: 2 };
+  if (sq === 20) return { borderTopLeftRadius: r, zIndex: 2 };
+  if (sq === 30) return { borderTopRightRadius: r, zIndex: 2 };
   return {};
+}
+
+/** Side squares give up their inner edge to the sidewalk; corners keep the whole cell. */
+function trimStyle(row: number, col: number): CSSProperties {
+  const m = `${PROTRUDE}rem`;
+  if ((row === 0 || row === 10) && (col === 0 || col === 10)) return {};
+  if (row === 0) return { marginBottom: m };
+  if (row === 10) return { marginTop: m };
+  if (col === 10) return { marginLeft: m };
+  return { marginRight: m };
 }
 
 function Cell({ sq, state, player, t }: { sq: number; state: WsPublicState; player: Lookup; t: Texts }) {
   const s = square(sq);
   const [row, col] = cellOf(sq);
   const corner = (row === 0 || row === 10) && (col === 0 || col === 10);
-  const style: CSSProperties = { gridRow: row + 1, gridColumn: col + 1, ...cornerStyle(sq) };
-  const base = 'relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border text-center';
+  const style: CSSProperties = { gridRow: row + 1, gridColumn: col + 1, ...cornerStyle(sq), ...trimStyle(row, col) };
+  const base = 'relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl text-center';
 
   if (s.kind === 'company') {
     const d = COMPANIES[s.c];
@@ -256,15 +281,15 @@ function Cell({ sq, state, player, t }: { sq: number; state: WsPublicState; play
     const color = owner ? playerColor(owner.colorIdx) : null;
     const full = fullStreet(state.owner, s.c);
     return (
-      <div
-        className={`${base} border-white/[0.08] transition-colors duration-700`}
-        style={{ ...style, backgroundColor: color ? `color-mix(in srgb, ${color} 45%, #18181b)` : 'rgb(24 24 27 / 0.92)' }}
-      >
+      <div className={base} style={style}>
         <div className="relative flex h-[24%] shrink-0 items-center justify-center" style={{ backgroundColor: look.color }}>
           <look.Icon className="h-[78%] w-auto text-ink/70" strokeWidth={2.2} />
           {full && <span className="animate-enter-scale absolute right-1 rounded bg-ink/85 px-1 text-[0.62rem] leading-tight font-black text-white">×2</span>}
         </div>
-        <div className="flex flex-1 flex-col items-center justify-center px-0.5 leading-tight">
+        <div
+          className={`flex flex-1 flex-col items-center justify-center rounded-b-[inherit] px-0.5 leading-tight transition-colors duration-700 ${color ? 'border-[3px] border-t-0' : 'border border-t-0 border-white/[0.08]'}`}
+          style={{ backgroundColor: color ? `color-mix(in srgb, ${color} 45%, #18181b)` : '#18181b', borderColor: color ?? undefined }}
+        >
           <span className={`w-full truncate font-semibold ${corner ? 'text-lg' : 'text-[0.85rem]'}`}>{d.name}</span>
           {color ? (
             <span key={rentFor(state, s.c)} className="animate-bump text-[0.74rem] font-bold text-white tabular-nums">{t.money(rentFor(state, s.c))}</span>
@@ -272,71 +297,89 @@ function Cell({ sq, state, player, t }: { sq: number; state: WsPublicState; play
             <span className="text-[0.72rem] text-white/45 tabular-nums">{t.money(d.price)}</span>
           )}
         </div>
-        {color && (
-          <div className="pointer-events-none absolute inset-x-0 top-[24%] bottom-0 rounded-b-[inherit] border-[3px] transition-colors duration-700" style={{ borderColor: color }} />
-        )}
       </div>
     );
   }
 
   if (s.kind === 'bank') {
+    // The side columns are wide but short, so the flag sits beside the name there.
+    const wide = col === 0 || col === 10;
+    const dots = (
+      <div className="flex gap-[2px]">
+        {state.shares[s.b].map((o, i) => {
+          const p = player(o);
+          return <span key={i} className="size-2 rounded-full" style={{ backgroundColor: p ? playerColor(p.colorIdx) : 'rgb(255 255 255 / 0.15)' }} />;
+        })}
+      </div>
+    );
     return (
-      <div className={`${base} items-center justify-center gap-1 border-white/[0.08] bg-zinc-900/90 p-0.5`} style={style}>
-        <Flag bank={s.b} className="h-5 w-[1.875rem]" />
-        <span className="w-full truncate text-[0.8rem] leading-tight font-semibold">{BANKS[s.b].name}</span>
-        <div className="flex gap-[2px]">
-          {state.shares[s.b].map((o, i) => {
-            const p = player(o);
-            return <span key={i} className="size-2 rounded-full" style={{ backgroundColor: p ? playerColor(p.colorIdx) : 'rgb(255 255 255 / 0.15)' }} />;
-          })}
-        </div>
+      <div className={`${base} items-center justify-center gap-1 border border-white/[0.08] bg-[#18181b] p-0.5`} style={style}>
+        {wide ? (
+          <div className="flex items-center gap-2.5">
+            <Flag bank={s.b} className="h-5 w-[1.875rem]" />
+            <div className="flex flex-col items-start gap-1">
+              <span className="truncate text-[0.8rem] leading-tight font-semibold">{BANKS[s.b].name}</span>
+              {dots}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Flag bank={s.b} className="h-5 w-[1.875rem]" />
+            <span className="w-full truncate text-[0.8rem] leading-tight font-semibold">{BANKS[s.b].name}</span>
+            {dots}
+          </>
+        )}
       </div>
     );
   }
 
   const Icon = SQUARE_ICON[s.kind];
   const auction = s.kind === 'auction';
-  const tint = auction ? 'text-rose-400' : s.kind === 'news' ? 'text-sky-300' : s.kind === 'atm' ? 'text-emerald-300' : s.kind === 'inspection' ? 'text-rose-300' : 'text-accent';
+  const tint = auction ? 'text-rose-500' : s.kind === 'news' ? 'text-sky-300' : s.kind === 'atm' ? 'text-emerald-300' : s.kind === 'inspection' ? 'text-rose-300' : 'text-accent';
   // Keep corner labels clear of the rounded inner corner.
-  const pad = '1.1rem';
+  const pad = '0.6rem';
   const cornerPad: CSSProperties = !corner ? {}
     : sq === 40 ? { paddingRight: pad, paddingBottom: pad }
     : sq === 10 ? { paddingLeft: pad, paddingBottom: pad }
     : sq === 20 ? { paddingLeft: pad, paddingTop: pad }
     : { paddingRight: pad, paddingTop: pad };
   return (
-    <div
-      className={`${base} items-center justify-center gap-1 p-1 ${auction ? 'border-rose-500/50 bg-rose-950/70' : 'border-white/[0.06] bg-zinc-900/60'}`}
-      style={{ ...style, ...cornerPad }}
-    >
+    <div className={`${base} items-center justify-center gap-1 border border-white/[0.06] bg-[#141417] p-1`} style={{ ...style, ...cornerPad }}>
       <Icon className={`${corner ? 'size-10' : 'size-6'} ${tint}`} strokeWidth={auction ? 2.2 : 1.8} />
-      <span className={`leading-tight text-balance ${auction ? 'text-[0.7rem] font-bold text-rose-300' : 'text-white/70'} ${corner ? 'text-base font-semibold' : auction ? '' : 'text-[0.66rem]'}`}>
+      <span className={`leading-tight text-balance text-white/70 ${corner ? 'text-base font-semibold' : 'text-[0.66rem]'}`}>
         {s.kind === 'rate' ? `${t.squares.rate} · ${state.rate * 10} %` : t.squares[s.kind]}
       </span>
     </div>
   );
 }
 
-/** Sidewalk, road with a dashed centre line, and the quiet middle. */
-function Street() {
+/** The interest rate history as chart points (a flat line until it has changed). */
+function ratePoints(rates: number[]): string {
+  const list = rates.length > 1 ? rates : [rates[0] ?? 1, rates[0] ?? 1];
+  return list.map((r, i) => `${((i / (list.length - 1)) * 400).toFixed(1)},${(182 - ((r - 1) / 5) * 150).toFixed(1)}`).join(' ');
+}
+
+/** Sidewalk, road with a dashed centre line, and the quiet middle with the interest rate chart. */
+function Street({ rates }: { rates: number[] }) {
+  const points = ratePoints(rates);
   return (
-    <>
+    <div className="absolute" style={{ inset: `-${PROTRUDE}rem` }}>
       <div
         className="absolute inset-0 rounded-[1.5rem] bg-[#45454d]"
         style={{ backgroundImage: 'repeating-linear-gradient(90deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 1.35rem), repeating-linear-gradient(0deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 1.35rem)' }}
       />
       <div className="absolute bg-[#202024] shadow-[inset_0_0_0_2px_rgb(255_255_255/0.1)]" style={{ inset: `${WALK}rem`, borderRadius: `${RADIUS}rem` }} />
       <div className="absolute border-2 border-dashed border-amber-300/45" style={{ inset: `${LANE - 0.0625}rem`, borderRadius: `${RADIUS - ROAD / 2}rem` }} />
-      <div className="absolute overflow-hidden bg-[#121215] shadow-[0_0_0_3px_#55555e]" style={{ inset: `${INNER}rem`, borderRadius: '0.9rem' }}>
-        <svg viewBox="0 0 400 200" preserveAspectRatio="none" className="absolute inset-0 size-full opacity-[0.07]" aria-hidden>
+      <div className="absolute overflow-hidden bg-[#121215] shadow-[0_0_0_3px_#55555e]" style={{ inset: `${INNER}rem`, borderRadius: `${RADIUS - ROAD}rem` }}>
+        <svg viewBox="0 0 400 200" preserveAspectRatio="none" className="absolute inset-0 size-full opacity-[0.1]" aria-hidden>
           {Array.from({ length: 9 }, (_, i) => <line key={`h${i}`} x1="0" x2="400" y1={i * 25} y2={i * 25} stroke="#fff" strokeWidth="0.5" />)}
           {Array.from({ length: 17 }, (_, i) => <line key={`v${i}`} y1="0" y2="200" x1={i * 25} x2={i * 25} stroke="#fff" strokeWidth="0.5" />)}
-          <polyline points="0,170 40,150 70,160 110,120 150,130 190,95 220,105 260,70 300,80 340,45 400,30" fill="none" stroke="#e9bd45" strokeWidth="3" />
-          <polygon points="0,170 40,150 70,160 110,120 150,130 190,95 220,105 260,70 300,80 340,45 400,30 400,200 0,200" fill="#e9bd45" opacity="0.35" />
+          <polyline points={points} fill="none" stroke="#e9bd45" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points={`${points} 400,200 0,200`} fill="#e9bd45" opacity="0.35" />
         </svg>
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgb(0_0_0/0.55))]" />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -346,7 +389,7 @@ function Offices({ state }: { state: WsPublicState }) {
     <>
       {COMPANIES.map((d, c) => {
         if (!state.built[c]) return null;
-        const p = spot(d.sq, WALK / 2, WALK / 2 + 0.35);
+        const p = spot(d.sq, WALK / 2, WALK_CORNER);
         return (
           <div key={c} className="pointer-events-none absolute z-[5]" style={{ left: at(p.x), top: at(p.y) }}>
             <div className="animate-enter-scale -translate-x-1/2 -translate-y-1/2"><Office className="block h-[1.3rem] w-auto" /></div>
@@ -376,7 +419,7 @@ function Pieces({ state, player }: { state: WsPublicState; player: Lookup }) {
         const car = state.players[id].car;
         const current = state.current === id;
         return (
-          <div key={id} className="absolute z-10 transition-[left,top] ease-in-out" style={{ left: at(x), top: at(y), transitionDuration: `${STEP_MS}ms` }}>
+          <div key={id} className="absolute z-10 transition-[left,top] ease-linear" style={{ left: at(x), top: at(y), transitionDuration: `${STEP_MS}ms` }}>
             <div className={`flex -translate-x-1/2 -translate-y-[62%] flex-col items-center transition-transform duration-500 ${current ? 'scale-[1.18]' : ''} ${p.connected ? '' : 'opacity-50'}`}>
               <span
                 className="grid size-[1.1rem] place-items-center rounded-full border border-white text-[0.6rem] leading-none font-bold text-ink"
@@ -384,9 +427,9 @@ function Pieces({ state, player }: { state: WsPublicState; player: Lookup }) {
               >
                 {p.name.slice(0, 1).toUpperCase()}
               </span>
-              <div key={moving ? sq : 'still'} className={moving ? 'sf-hop' : ''} style={{ height: car === 'sport' ? '1.45rem' : car ? '1.6rem' : '2.2rem', ['--hop' as string]: `${STEP_MS}ms` }}>
+              <div style={{ height: car === 'sport' ? '1.45rem' : car ? '1.6rem' : '2.2rem' }}>
                 <div className="h-full" style={{ transform: s.side === 'bottom' || s.side === 'left' ? 'scaleX(-1)' : undefined, filter: current ? `drop-shadow(0 0 0.35rem ${color})` : undefined }}>
-                  {car === 'sport' ? <SportCar color={color} /> : car === 'scrap' ? <ScrapCar color={color} /> : <Walker color={color} walking={moving} />}
+                  {car === 'sport' ? <SportCar color={color} driving={moving} /> : car === 'scrap' ? <ScrapCar color={color} driving={moving} /> : <Walker color={color} walking={moving} />}
                 </div>
               </div>
             </div>
@@ -526,7 +569,7 @@ function Centre({ state, player, t, tvNow }: { state: WsPublicState; player: Loo
   const mod = state.mod;
   const status = state.step === 'roll' && state.pending ? t.rollFor[state.pending.kind] : t.status[state.step];
   return (
-    <div className="absolute flex flex-col items-center gap-3 px-6 py-4" style={{ inset: `${INNER}rem` }}>
+    <div className="absolute flex flex-col items-center gap-3 px-6 py-4" style={{ inset: `${INNER - PROTRUDE}rem` }}>
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center gap-3 text-xl whitespace-nowrap text-white/70">
           <TrendingUp className="size-7 text-accent" strokeWidth={1.75} />
@@ -536,9 +579,9 @@ function Centre({ state, player, t, tvNow }: { state: WsPublicState; player: Loo
         <RateBar rate={state.rate} t={t} />
       </div>
       {cur && (
-        <div key={cur.id} className="animate-enter flex items-center gap-4">
+        <div key={cur.id} className="animate-enter flex items-center gap-4 rounded-full border border-white/10 bg-zinc-900 py-1.5 pr-6 pl-1.5 shadow-[0_0.75rem_2rem_rgb(0_0_0/0.5)]">
           <PlayerChip player={cur} size="lg" />
-          <span key={status} className={`animate-enter text-2xl ${state.step === 'roll' ? 'font-semibold text-accent' : 'text-white/60'}`}>{status}</span>
+          <span key={status} className={`animate-enter text-2xl ${state.step === 'roll' ? 'font-semibold text-accent' : 'text-white/75'}`}>{status}</span>
         </div>
       )}
       <div className="flex min-h-0 flex-1 items-center justify-center gap-6">
@@ -558,10 +601,10 @@ function Centre({ state, player, t, tvNow }: { state: WsPublicState; player: Loo
 
 function Board({ state, player, t, tvNow }: { state: WsPublicState; player: Lookup; t: Texts; tvNow: () => number }) {
   return (
-    <div className="grid size-full gap-1" style={{ gridTemplateColumns: TRACKS, gridTemplateRows: TRACKS }}>
+    <div className="grid size-full" style={{ gridTemplateColumns: COLS, gridTemplateRows: ROWS, gap: `${GAP}rem` }}>
       {Array.from({ length: SQUARES }, (_, i) => <Cell key={i} sq={i + 1} state={state} player={player} t={t} />)}
       <div className="relative min-h-0 min-w-0" style={{ gridArea: '2 / 2 / 11 / 11' }}>
-        <Street />
+        <Street rates={state.rates} />
         <Centre state={state} player={player} t={t} tvNow={tvNow} />
         <Offices state={state} />
         <Pieces state={state} player={player} />
@@ -580,7 +623,7 @@ function Pill({ party, player, t, side }: { party: string; player: Lookup; t: Te
   const color = p ? playerColor(p.colorIdx) : '#e9bd45';
   const Icon = party === BANK ? Landmark : party === ALL ? Users : null;
   return (
-    <div data-side={side} className="flex items-center gap-4 rounded-full border bg-zinc-900/90 py-3 pr-8 pl-5" style={{ borderColor: `${color}90` }}>
+    <div data-side={side} className="flex items-center gap-4 rounded-full border bg-zinc-900 py-3 pr-8 pl-5" style={{ borderColor: `${color}90` }}>
       {Icon ? <Icon className="size-8 text-accent" /> : <span className="size-6 rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 1.25rem ${color}` }} />}
       <span className="text-4xl font-semibold tracking-tight whitespace-nowrap">{party === BANK ? t.bankName : party === ALL ? t.everyone : (p?.name ?? '?')}</span>
     </div>
@@ -633,7 +676,7 @@ function EventOverlay({ entries, flow, ms, player, t }: { entries: LogEntry[]; f
   }, [flow, ms]);
 
   return (
-    <div ref={stage} className="el-overlay fixed inset-0 z-30 grid place-items-center bg-zinc-950/70" style={{ animationDuration: `${ms}ms` }}>
+    <div ref={stage} className="el-overlay fixed inset-0 z-30 grid place-items-center bg-black/[0.88]" style={{ animationDuration: `${ms}ms` }}>
       <div className="flex max-w-[86vw] flex-col items-center gap-8">
         {flow ? (
           <>
@@ -681,7 +724,7 @@ function DiceOverlay({ e, state, ms, player, t }: { e: LogEntry; state: WsPublic
   else if (kind === 'rate') caption = t.rateTo(sum * 10);
   else if (values.length > 1) caption = String(sum);
   return (
-    <div className="el-overlay fixed inset-0 z-30 grid place-items-center bg-zinc-950/75" style={{ animationDuration: `${ms}ms` }}>
+    <div className="el-overlay fixed inset-0 z-30 grid place-items-center bg-black/[0.88]" style={{ animationDuration: `${ms}ms` }}>
       <div className="flex flex-col items-center gap-8">
         <div className="animate-enter flex items-center gap-5">
           {by && <PlayerChip player={by} size="lg" />}
@@ -706,7 +749,7 @@ function CardOverlay({ e, ms, player, t }: { e: LogEntry; ms: number; player: Lo
   const text = e.card ? t.cards[e.card] : undefined;
   const by = player(e.by);
   return (
-    <div className="el-overlay fixed inset-0 z-30 grid place-items-center bg-zinc-950/75" style={{ animationDuration: `${ms}ms` }}>
+    <div className="el-overlay fixed inset-0 z-30 grid place-items-center bg-black/[0.88]" style={{ animationDuration: `${ms}ms` }}>
       <div className="flex flex-col items-center gap-6">
         {by && <div className="animate-enter"><PlayerChip player={by} size="lg" /></div>}
         <div className="sf-paper relative flex w-[50rem] flex-col items-center gap-4 overflow-hidden rounded-[1.75rem] bg-[#f4efe3] pb-8 text-ink shadow-[0_2rem_5rem_rgb(0_0_0/0.6)]" style={{ animationDelay: '150ms' }}>

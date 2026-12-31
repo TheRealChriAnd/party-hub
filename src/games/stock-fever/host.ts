@@ -3,7 +3,7 @@ import { shuffle } from '../../core/ids';
 import type { GameHost, GameHostContext } from '../types';
 import {
   BANKS, BID_SECONDS_OPTIONS, BID_STEP, BLUFF_FINE, CARDS, CARS, COMPANIES, DECKS, DEFAULT_SETTINGS, DEPOSIT_STEP, FUNDS_PER_BANK, GROUPS,
-  GROUP_TARGET_OPTIONS, INSURANCE, LOAN_SIZE, MAX_DEPOSIT, MAX_LOANS, MIN_PLAYERS, PASSES_OUT, PRIVATE_KINDS, START_CASH, TARGET_OPTIONS,
+  GROUP_TARGET_OPTIONS, INSURANCE, LOAN_SIZE, MAX_DEPOSIT, MAX_LOANS, MIN_PLAYERS, PASSES_OUT, PRIVATE_KINDS, RATE_HISTORY, START_CASH, TARGET_OPTIONS,
   assetValue, auctionable, capital, findCard, interest, isDeck, isInt, moveTarget, ownedCompanies, ownsGroup, rentFor, square,
   type Auction, type CardDef, type ClaimSeat, type Deck, type GroupId, type HostPlayer, type LogEntry, type Mod, type Pending,
   type RollKind, type Settings, type SfSave, type Step, type WsAction, type WsPrivateState, type WsPublicState,
@@ -26,6 +26,8 @@ export class StockFeverHost implements GameHost {
   step: Step = 'pre';
   pending: Pending | null = null;
   rate = 1;
+  /** Interest rate over time, for the chart in the middle of the TV. */
+  rates: number[] = [];
   players: Record<string, HostPlayer> = {};
   owner: (string | null)[] = COMPANIES.map(() => null);
   built: boolean[] = COMPANIES.map(() => false);
@@ -70,6 +72,7 @@ export class StockFeverHost implements GameHost {
       pending: this.pending ? { ...this.pending } : null,
       round: this.round,
       rate: this.rate,
+      rates: [...this.rates],
       players: Object.fromEntries(Object.entries(this.players).map(([id, p]) => [id, { pos: p.pos, car: p.car }])),
       owner: [...this.owner],
       built: [...this.built],
@@ -200,7 +203,7 @@ export class StockFeverHost implements GameHost {
           this.pending = { kind: 'rate' };
           break;
         case 'rateStep':
-          this.rate = Math.max(1, Math.min(6, this.rate + fx.n));
+          this.setRate(Math.max(1, Math.min(6, this.rate + fx.n)));
           this.addLog({ kind: 'rate', by: id, rate: this.rate });
           break;
         case 'freeBuild': {
@@ -355,7 +358,7 @@ export class StockFeverHost implements GameHost {
       }
       case 'rate': {
         const [d] = this.roll(id, 1, 'rate');
-        this.rate = d;
+        this.setRate(d);
         this.addLog({ kind: 'rate', by: id, rate: d, dice: [d] });
         return;
       }
@@ -469,6 +472,7 @@ export class StockFeverHost implements GameHost {
     this.piles = { atm: [], inspection: [], news: [] };
     for (const d of DECKS) this.piles[d] = shuffle(CARDS[d].map((c) => c.id), this.random);
     this.rate = this.die();
+    this.rates = [this.rate];
     this.gameId = `${this.ctx.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.mod = null;
     this.auction = null;
@@ -498,6 +502,11 @@ export class StockFeverHost implements GameHost {
       this.round++;
     }
     this.beginTurn();
+  }
+
+  private setRate(rate: number): void {
+    this.rate = rate;
+    this.rates = [...this.rates, rate].slice(-RATE_HISTORY);
   }
 
   private hasWon(id: string): boolean {
@@ -557,6 +566,7 @@ export class StockFeverHost implements GameHost {
       current: this.turn,
       round: this.round,
       rate: this.rate,
+      rates: [...this.rates],
       owner: this.owner.map(seatOf),
       built: [...this.built],
       shares: this.shares.map((l) => l.map(seatOf)),
@@ -583,6 +593,7 @@ export class StockFeverHost implements GameHost {
     this.shares = s.shares.map((l) => l.map(idOf));
     this.funds = s.funds.map((l) => Object.fromEntries(l.flatMap((n, i) => (ids[i] && n ? [[ids[i], n]] : []))));
     this.rate = s.rate;
+    this.rates = s.rates?.length ? [...s.rates] : [s.rate];
     this.round = s.round;
     this.mod = s.mod;
     this.piles = s.piles;

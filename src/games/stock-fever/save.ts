@@ -1,5 +1,5 @@
 import {
-  BANKS, BID_SECONDS_OPTIONS, CARDS, COMPANIES, DECKS, GROUPS, GROUP_TARGET_OPTIONS, MAX_LOANS, MAX_PLAYERS, MIN_PLAYERS, SQUARES, TARGET_OPTIONS,
+  BANKS, BID_SECONDS_OPTIONS, CARDS, COMPANIES, DECKS, GROUPS, GROUP_TARGET_OPTIONS, MAX_LOANS, MAX_PLAYERS, MIN_PLAYERS, RATE_HISTORY, SQUARES, TARGET_OPTIONS,
   DEFAULT_SETTINGS, findCard, type SfSave,
 } from './rules';
 
@@ -37,6 +37,7 @@ export function parseSave(raw: unknown): SfSave | null {
   if (!Array.isArray(s.shares) || s.shares.length !== BANKS.length || !s.shares.every((l) => Array.isArray(l) && l.length === 6 && l.every(seatRef))) return null;
   if (!Array.isArray(s.funds) || s.funds.length !== BANKS.length || !s.funds.every((l) => Array.isArray(l) && l.length === n && l.every((f) => int(f, 0, 6)))) return null;
   if (!int(s.current, 0, n - 1) || !int(s.round, 1) || !int(s.rate, 1, 6) || !int(s.seq) || !int(s.savedAt)) return null;
+  if (s.rates !== undefined && !(Array.isArray(s.rates) && s.rates.length <= RATE_HISTORY && s.rates.every((r) => int(r, 1, 6)))) delete s.rates;
   if (s.mod !== null && !(obj(s.mod) && typeof s.mod.card === 'string' && obj(s.mod.mod))) return null;
   if (s.mod && !findCard('news', s.mod.card)) return null;
   if (s.mod) {
