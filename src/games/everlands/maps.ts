@@ -6,34 +6,33 @@ import { RESOURCES, type Harbor, type Resource, type Terrain, type Tile } from '
 // (drawn indented here). One character per hex:
 //   ~ sea   H home island   I outer island   P sea where the pirate starts
 const LAYOUT_SMALL = [
-  '~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ I I ~ I ~',
-  '~ ~ H H H ~ ~ ~ ~ ~ I I',
-  ' ~ H H H H ~ ~ I ~ ~ ~ I',
-  '~ H H H H H ~ I I ~ ~ ~',
-  ' ~ H H H H ~ ~ I ~ ~ I ~',
-  '~ ~ H H H ~ ~ P ~ I I ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ I ~',
-  '~ I I I ~ ~ I I ~ ~ ~ ~',
-  ' ~ ~ I I ~ ~ ~ I ~ ~ ~ ~',
+  'I I I ~ I I I ~ I I ~ I',
+  ' I ~ ~ ~ ~ ~ I ~ ~ I I I',
+  '~ ~ H H H ~ ~ ~ I ~ ~ ~',
+  ' ~ H H H H ~ ~ I I ~ I I',
+  '~ H H H H H ~ I I ~ I I',
+  ' ~ H H H H ~ ~ I ~ ~ I I',
+  '~ ~ H H H ~ ~ P ~ ~ ~ ~',
+  ' I ~ ~ ~ ~ ~ I ~ ~ I I ~',
+  'I I I ~ I I I I ~ I I I',
+  ' ~ I I ~ ~ I I ~ ~ I I I',
 ];
 
 const LAYOUT_LARGE = [
-  '~ ~ I I I ~ ~ ~ ~ I I ~ ~ ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~ ~ ~',
-  '~ ~ ~ H H H ~ ~ ~ I ~ ~ I ~ ~',
-  ' ~ ~ H H H H ~ ~ ~ ~ ~ I I ~ ~',
-  '~ ~ H H H H H ~ ~ ~ ~ ~ I ~ ~',
-  ' ~ H H H H H H ~ ~ I ~ ~ ~ ~ I',
-  '~ ~ H H H H H ~ ~ I I ~ ~ ~ I',
-  ' ~ ~ H H H H ~ ~ ~ I ~ ~ I ~ ~',
-  '~ ~ ~ H H H ~ ~ ~ ~ ~ ~ I ~ ~',
-  ' ~ ~ ~ ~ ~ ~ ~ ~ ~ P ~ ~ I I ~',
-  '~ ~ I I I ~ ~ I I ~ ~ ~ ~ ~ ~',
-  ' ~ ~ I I ~ ~ ~ I ~ ~ I I ~ ~ ~',
-  '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ I I ~ ~ ~',
-];
-type Pool = Partial<Record<Terrain, number>>;
+  'I I I I ~ ~ I I ~ I I I ~ I I',
+  ' I I ~ ~ ~ ~ I I ~ I I ~ ~ I I',
+  '~ ~ ~ H H H ~ ~ ~ ~ ~ ~ I I ~',
+  ' I ~ H H H H ~ ~ I I ~ I I ~ ~',
+  'I ~ H H H H H ~ ~ I I ~ ~ ~ I',
+  ' ~ H H H H H H ~ ~ I I ~ I I I',
+  'I ~ H H H H H ~ ~ ~ ~ ~ I I I',
+  ' I ~ H H H H ~ ~ I I ~ ~ ~ ~ ~',
+  '~ ~ ~ H H H ~ ~ I I I ~ ~ I I',
+  ' I I ~ ~ ~ ~ ~ ~ ~ P ~ ~ I I ~',
+  '~ I I I ~ ~ I I ~ ~ ~ ~ I ~ ~',
+  ' I I I ~ ~ I I I I ~ I I ~ ~ I',
+  '~ ~ ~ ~ ~ ~ I I ~ ~ I I I ~ I',
+];type Pool = Partial<Record<Terrain, number>>;
 
 interface MapSpec {
   layout: string[];
@@ -45,8 +44,6 @@ interface MapSpec {
   rows: number;
   home: Pool;
   homeNumbers: number[];
-  islands: Pool;
-  islandNumbers: number[];
   harbors: (Resource | 'any')[];
 }
 
@@ -57,8 +54,6 @@ const SPECS: Record<'small' | 'large', MapSpec> = {
     rows: 10,
     home: { forest: 4, hills: 3, pasture: 4, fields: 4, mountains: 3, desert: 1 },
     homeNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
-    islands: { gold: 3, forest: 4, hills: 4, pasture: 4, fields: 4, mountains: 4, desert: 1 },
-    islandNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12, 3, 4, 5, 9, 10],
     harbors: ['any', 'any', 'any', 'any', ...RESOURCES],
   },
   large: {
@@ -67,11 +62,25 @@ const SPECS: Record<'small' | 'large', MapSpec> = {
     rows: 13,
     home: { forest: 6, hills: 5, pasture: 6, fields: 6, mountains: 5, desert: 2 },
     homeNumbers: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
-    islands: { gold: 4, forest: 6, hills: 6, pasture: 6, fields: 6, mountains: 5, desert: 1 },
-    islandNumbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 3, 4, 5, 9, 10],
     harbors: ['any', 'any', 'any', 'any', 'any', ...RESOURCES, 'wool'],
   },
 };
+
+const PRODUCING: Terrain[] = ['forest', 'hills', 'pasture', 'fields', 'mountains'];
+const NUMBER_SET = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+
+/** The outer-island tiles for `n` island cells: about 1 in 8 wildlands, a desert or two, the rest split evenly. */
+function islandPool(n: number): Pool {
+  const gold = Math.round(n / 8);
+  const desert = Math.max(1, Math.round(n / 30));
+  const rest = n - gold - desert;
+  const pool: Pool = { gold, desert };
+  PRODUCING.forEach((t, i) => (pool[t] = Math.floor(rest / PRODUCING.length) + (i < rest % PRODUCING.length ? 1 : 0)));
+  return pool;
+}
+
+const numbersFor = (n: number) => Array.from({ length: n }, (_, i) => NUMBER_SET[i % NUMBER_SET.length]);
+const countKind = (spec: MapSpec, kind: string) => spec.layout.join(' ').split(/\s+/).filter((k) => k === kind).length;
 
 export interface GeneratedMap {
   tiles: Tile[];
@@ -97,11 +106,20 @@ const expand = (pool: Pool): Terrain[] => Object.entries(pool).flatMap(([t, n]) 
 /** Shuffles numbers onto producing tiles so that 6s and 8s never touch. */
 function placeNumbers(tiles: Tile[], indices: number[], numbers: number[], neighbours: number[][], random: () => number): void {
   const producing = indices.filter((i) => tiles[i].terrain !== 'desert');
-  for (let attempt = 0; attempt < 500; attempt++) {
+  const hot = (i: number) => tiles[i].number === 6 || tiles[i].number === 8;
+  const clash = (i: number) => hot(i) && neighbours[i].some(hot);
+  for (let attempt = 0; attempt < 200; attempt++) {
     const nums = shuffle(numbers, random).slice(0, producing.length);
     producing.forEach((ti, k) => (tiles[ti].number = nums[k]));
-    const hot = (i: number) => tiles[i].number === 6 || tiles[i].number === 8;
-    if (!producing.some((i) => hot(i) && neighbours[i].some(hot))) return;
+    // A dense map rarely shuffles clean, so swap clashing 6s/8s onto calm tiles.
+    for (let guard = 0; guard < producing.length * 2; guard++) {
+      const bad = producing.find(clash);
+      if (bad === undefined) return;
+      const calm = producing.filter((j) => !hot(j) && !neighbours[j].some((n) => n !== bad && hot(n)));
+      if (!calm.length) break;
+      const j = calm[Math.floor(random() * calm.length)];
+      [tiles[bad].number, tiles[j].number] = [tiles[j].number, tiles[bad].number];
+    }
   }
 }
 
@@ -175,7 +193,7 @@ export function generateMap(players: number, random: () => number = Math.random,
   if (opts.scattered) return scatteredMap(spec, random);
   const cells = parseLayout(spec);
   const homeTerrain = shuffle(expand(spec.home), random);
-  const islandTerrain = shuffle(expand(spec.islands), random);
+  const islandTerrain = shuffle(expand(islandPool(countKind(spec, 'I'))), random);
   const tiles: Tile[] = cells.map(({ coord, kind }) => ({
     ...coord,
     terrain: kind === 'H' ? homeTerrain.pop()! : kind === 'I' ? islandTerrain.pop()! : 'sea',
@@ -187,7 +205,7 @@ export function generateMap(players: number, random: () => number = Math.random,
   const islandIdx = cells.flatMap((c, i) => (c.kind === 'I' ? [i] : []));
   labelIslands(tiles, geo.hexNeighbours, homeIdx[0]);
   placeNumbers(tiles, homeIdx, spec.homeNumbers, geo.hexNeighbours, random);
-  placeNumbers(tiles, islandIdx, spec.islandNumbers, geo.hexNeighbours, random);
+  placeNumbers(tiles, islandIdx, numbersFor(islandIdx.length), geo.hexNeighbours, random);
   return {
     tiles,
     harbors: placeHarbors(tiles, spec.harbors, random),
@@ -197,10 +215,10 @@ export function generateMap(players: number, random: () => number = Math.random,
 }
 
 const MIN_ISLAND = 2;
-const MAX_ISLAND = 8;
+const MAX_ISLAND = 12;
 
 /**
- * Picks which cells of the frame become land: islands of 2?8 tiles grown from seeds that
+ * Picks which cells of the frame become land: islands of 2–12 tiles grown from seeds that
  * prefer open water, keeping the outer ring as sea. Returns null if it got stuck.
  */
 function scatterLand(neighbours: number[][], inner: number[], count: number, random: () => number): Set<number> | null {
@@ -260,13 +278,14 @@ function scatteredMap(spec: MapSpec, random: () => number): GeneratedMap {
   const blank: Tile[] = cells.map(({ coord }) => ({ ...coord, terrain: 'sea', number: null, island: -1 }));
   const geo = buildGeometry(blank);
   const inner = cells.flatMap((_, i) => (geo.hexNeighbours[i].length === 6 ? [i] : []));
-  const terrain = shuffle([...expand(spec.home), ...expand(spec.islands)], random);
+  const islandCount = countKind(spec, 'I');
+  const terrain = shuffle([...expand(spec.home), ...expand(islandPool(islandCount))], random);
   let land: Set<number> | null = null;
   for (let attempt = 0; attempt < 200 && !land; attempt++) land = scatterLand(geo.hexNeighbours, inner, terrain.length, random);
   if (!land) throw new Error('could not scatter a random world');
   const tiles = blank.map((t, i): Tile => (land.has(i) ? { ...t, terrain: terrain.pop()!, island: 0 } : t));
   const landIdx = [...land];
-  placeNumbers(tiles, landIdx, [...spec.homeNumbers, ...spec.islandNumbers], geo.hexNeighbours, random);
+  placeNumbers(tiles, landIdx, [...spec.homeNumbers, ...numbersFor(islandCount)], geo.hexNeighbours, random);
   const deserts = landIdx.filter((i) => tiles[i].terrain === 'desert');
   const openSea = inner.filter((i) => !land.has(i));
   const farSea = openSea.filter((i) => geo.hexNeighbours[i].every((n) => !land.has(n)));

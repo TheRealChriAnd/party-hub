@@ -5,7 +5,7 @@ import { buildGeometry, type HexCoord } from './hex';
 import { EverlandsHost } from './host';
 import { generateMap } from './maps';
 import {
-  TERRAIN_RESOURCE, canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, tradeRates, validRoutes, validSettlements,
+  TERRAIN_RESOURCE, canMoveRobberTo, geometryFor, handTotal, isVillageCorner, longestRoute, movableShips, planStarts, spotValue, tradeRates, validRoutes, validSettlements,
   type ElAction, type ElPrivateState, type Hand, type Resource,
 } from './rules';
 
@@ -64,7 +64,7 @@ describe('hex geometry', () => {
 });
 
 describe('map generation', () => {
-  it.each([[4, 19, 24, 6, 9], [6, 30, 34, 9, 11]])('%i players: home %i, islands %i in %i groups, %i harbors', (players, home, outer, groups, harborCount) => {
+  it.each([[4, 19, 47, 8, 9], [6, 30, 73, 13, 11]])('%i players: home %i, islands %i in %i groups, %i harbors', (players, home, outer, groups, harborCount) => {
     for (let seed = 1; seed <= 20; seed++) {
       const map = generateMap(players, seeded(seed));
       const land = map.tiles.filter((t) => t.terrain !== 'sea');
@@ -406,6 +406,35 @@ describe('feature: autoPlace', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([[4, false], [4, true], [6, true]])('%i players (random world %s): each pair is close, apart from others, and evenly valued', (players, scattered) => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const map = generateMap(players, seeded(seed), { scattered });
+      const view = { tiles: map.tiles, harbors: map.harbors, robber: map.robber, pirate: map.pirate, buildings: {}, routes: {} };
+      const plan = planStarts(view, players, seeded(seed))!;
+      expect(plan).toHaveLength(players);
+      const geo = geometryFor(map.tiles);
+      const hexesOf = (v: number) => geo.vertices[v].hexes;
+      const values = plan.map(([a, b]) => spotValue(view, a) + spotValue(view, b));
+      for (const [a, b] of plan) {
+        expect(validSettlements(view, 0, true)).toEqual(expect.arrayContaining([a, b]));
+        expect(geo.vertices[a].neighbours).not.toContain(b);
+        let ring = new Set([a]);
+        for (let step = 0; step < 4; step++) ring = new Set([...ring, ...[...ring].flatMap((v) => geo.vertices[v].neighbours)]);
+        expect(ring.has(b)).toBe(true);
+      }
+      const all = plan.flat();
+      // The fixed map's home island is too small for four separate starts; the random world has room.
+      if (scattered) {
+        plan.forEach(([a, b], i) => {
+          const others = plan.filter((_, j) => j !== i).flat();
+          for (const c of [a, b]) expect(others.some((o) => hexesOf(o).some((h) => hexesOf(c).includes(h)))).toBe(false);
+        });
+      }
+      expect(new Set(all).size).toBe(all.length);
+      expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(6);
+    }
+  });
 });
 
 describe('feature: fog', () => {
@@ -593,7 +622,7 @@ describe('feature: metropolis', () => {
     h.current = 0;
     return { g, h, v, hex };
   }
-  const cost = hand({ timber: 1, clay: 1, grain: 2, ore: 3 });
+  const cost = hand({ timber: 1, clay: 1, wool: 1, grain: 3, ore: 3 });
 
   it('upgrades a city for its cost, worth 3 VP and 3 cards per roll', () => {
     const { g, h, v, hex } = cityGame(true);
@@ -614,7 +643,7 @@ describe('feature: metropolis', () => {
     expect(off.h.buildings[off.v].metro).toBeUndefined();
 
     const { g, h, v } = cityGame(true);
-    h.seats[0].hand = hand({ grain: 2, ore: 3 });
+    h.seats[0].hand = hand({ timber: 1, clay: 1, grain: 3, ore: 3 });
     g.act(0, { type: 'BUILD_METROPOLIS', v });
     expect(h.buildings[v].metro).toBeUndefined();
     h.seats[0].hand = { ...cost };

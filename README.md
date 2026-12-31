@@ -185,8 +185,8 @@ src/games/<game-id>/  One folder per game (plugin)
   corners). Any two villages are therefore an even number of roads/ships apart, and each harbor has
   exactly one usable corner, where its pier starts.
 - The map is generated each game: a home island sized for the player count (19 hexes for 3–4,
-  30 for 5–6) plus plenty of smaller outer islands (24 tiles in 6 groups for 3–4 players, 34 in 9
-  for 5–6), with harbors on the coast. The VIP can reroll it in setup.
+  30 for 5–6) plus plenty of smaller outer islands (47 tiles in 8 groups for 3–4 players, 73 in 13
+  for 5–6), so a little over half the board is land, with harbors on the coast. The VIP can reroll it in setup.
 - Settling on an outer island for the first time is worth 2 bonus VP. The default target is 15 VP (adjustable).
 - The TV shows a fullscreen tilted board. The board is sized to fill a 16:9 screen (12×10 hexes
   for 3–4 players, 15×13 for 5–6), so every whole tile you see is playable land or sea (and fogged
@@ -225,8 +225,9 @@ src/games/<game-id>/  One folder per game (plugin)
   added in its own commit and is on by default; the VIP can switch each one off before the game starts. That makes
   it easy to disable a feature that turns out unbalanced, or to remove it with git revert.
   - **Auto-placed start:** the starting villages are placed automatically in the usual snake
-    order. Each pick takes the best free spot by dice odds and resource variety, with a bit of
-    randomness. The TV shows each village landing, then the first player rolls.
+    order. Each player's two villages are planned as a pair a few road steps apart over land.
+    The game picks one pair per player so that pairs are as equal as possible (dice odds and
+    resource variety), no two players share a tile, and the player who goes first gets the weakest pair. The TV shows each village landing, then the first player rolls.
   - **Fog of war:** the whole map starts hidden. The game knows the map, so it drafts everyone's
     starting villages fairly (as with Auto-placed start), always next to land. Building villages, roads or ships (or
     moving a ship) reveals the tiles around them, and each newly revealed resource tile has a 50%
@@ -238,8 +239,8 @@ src/games/<game-id>/  One folder per game (plugin)
   - **Random world:** a completely random map. The same tiles and numbers are scattered as islands
     of at least 2 tiles each, with harbors spread along all coasts. Every island counts as home:
     you may start anywhere and there is no island bonus.
-  - **Metropolis:** a third building level. Upgrade one of your cities for 1 timber, 1 clay,
-    2 grain and 3 ore (the city piece returns to your supply). A metropolis collects 3 cards per
+  - **Metropolis:** a third building level. Upgrade one of your cities for the cost of a village plus a city
+    (1 timber, 1 clay, 1 wool, 3 grain and 3 ore; the city piece returns to your supply). A metropolis collects 3 cards per
     roll (fish too) and is worth 3 VP. Max 3 per player.
   - **Scouting:** every road or ship you build (including free ones from Road Building) has a
     25% chance to find 1 card from one of the two tiles beside it (50/50 which; if only one of them
