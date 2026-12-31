@@ -63,12 +63,12 @@ export const COMPANIES: CompanyDef[] = [
   co(30, 'finance', 'Riska', 250_000, 75_000, 100_000, 100_000, 30_000),
 ];
 
+export type FlagCode = 'it' | 'uk' | 'mc' | 'fr' | 'de' | 'us';
+
 export interface BankDef {
   sq: number;
   name: string;
-  /** Flag stripes, top to bottom or left to right. */
-  flag: string[];
-  vertical: boolean;
+  flag: FlagCode;
   fund: { price: number; div: number };
   /** Shares 1–6: price and dividend multiplier. */
   shares: { price: number; mult: number }[];
@@ -77,17 +77,17 @@ export interface BankDef {
 const sh = (...v: number[]) => [0, 2, 4, 6, 8, 10].map((i) => ({ price: v[i], mult: v[i + 1] }));
 
 export const BANKS: BankDef[] = [
-  { sq: 5, name: 'Italia', flag: ['#1f9d55', '#f8fafc', '#dc2626'], vertical: true, fund: { price: 10_000, div: 65_000 },
+  { sq: 5, name: 'Italia', flag: 'it', fund: { price: 10_000, div: 65_000 },
     shares: sh(5_000, 10_000, 10_000, 10_000, 15_000, 20_000, 20_000, 20_000, 30_000, 30_000, 50_000, 50_000) },
-  { sq: 10, name: 'London', flag: ['#1e3a8a', '#f8fafc', '#dc2626'], vertical: false, fund: { price: 20_000, div: 75_000 },
+  { sq: 10, name: 'London', flag: 'uk', fund: { price: 20_000, div: 75_000 },
     shares: sh(10_000, 10_000, 15_000, 10_000, 20_000, 20_000, 25_000, 20_000, 35_000, 30_000, 60_000, 50_000) },
-  { sq: 15, name: 'Monaco', flag: ['#dc2626', '#f8fafc'], vertical: false, fund: { price: 30_000, div: 90_000 },
+  { sq: 15, name: 'Monaco', flag: 'mc', fund: { price: 30_000, div: 90_000 },
     shares: sh(15_000, 20_000, 20_000, 20_000, 30_000, 40_000, 35_000, 40_000, 45_000, 60_000, 80_000, 100_000) },
-  { sq: 20, name: 'France', flag: ['#1d4ed8', '#f8fafc', '#dc2626'], vertical: true, fund: { price: 40_000, div: 100_000 },
+  { sq: 20, name: 'France', flag: 'fr', fund: { price: 40_000, div: 100_000 },
     shares: sh(20_000, 20_000, 25_000, 25_000, 35_000, 45_000, 40_000, 50_000, 55_000, 65_000, 100_000, 100_000) },
-  { sq: 25, name: 'Bundes', flag: ['#18181b', '#dc2626', '#facc15'], vertical: false, fund: { price: 50_000, div: 110_000 },
+  { sq: 25, name: 'Bundes', flag: 'de', fund: { price: 50_000, div: 110_000 },
     shares: sh(30_000, 30_000, 35_000, 30_000, 40_000, 60_000, 50_000, 60_000, 80_000, 90_000, 150_000, 150_000) },
-  { sq: 35, name: 'New York', flag: ['#b91c1c', '#f8fafc', '#b91c1c', '#f8fafc', '#1e3a8a'], vertical: false, fund: { price: 60_000, div: 125_000 },
+  { sq: 35, name: 'New York', flag: 'us', fund: { price: 60_000, div: 125_000 },
     shares: sh(60_000, 40_000, 70_000, 40_000, 80_000, 80_000, 90_000, 80_000, 150_000, 150_000, 250_000, 200_000) },
 ];
 export const FUNDS_PER_BANK = 6;
@@ -226,32 +226,56 @@ export const findCard = (deck: Deck, id: string) => CARDS[deck].find((c) => c.id
 
 // ---------- state ----------
 
+/** What everyone can see about a player. */
 export interface PlayerState {
   pos: number;
+  car: CarKind | null;
+}
+
+/** Only the player (and the TV host) knows these. */
+export interface Wallet {
   cash: number;
   /** Money in the bankbook. */
   bank: number;
   loans: number;
-  car: CarKind | null;
   insured: boolean;
 }
+
+export type HostPlayer = PlayerState & Wallet;
 
 export interface Settings {
   /** Cash + bankbook − loans needed to win. */
   target: number;
   /** A complete group plus this much also wins. */
   groupTarget: number;
+  /** Time for each bid in an auction. */
+  bidSeconds: number;
 }
 export const TARGET_OPTIONS = [2_000_000, 3_000_000, 4_000_000];
 export const GROUP_TARGET_OPTIONS = [1_000_000, 1_500_000, 2_000_000];
-export const DEFAULT_SETTINGS: Settings = { target: 4_000_000, groupTarget: 1_500_000 };
+export const BID_SECONDS_OPTIONS = [3, 5, 8, 10, 15];
+export const DEFAULT_SETTINGS: Settings = { target: 4_000_000, groupTarget: 1_500_000, bidSeconds: 5 };
 
 /**
- * pre: before rolling (cars, insurance). buy: an unowned company. bank: buy a share and a fund.
- * build: square 9. atm: bankbook. pickDeck: square 34. auctionPick / auction / auctionPay: square 33.
- * post: done, may sell and end the turn.
+ * pre: before rolling. roll: the player has to roll the dice for something (see pending).
+ * buy: an unowned company. bank: buy a share and a fund. build: square 9. atm: bankbook.
+ * pickDeck: square 34. auctionPick / auction / auctionPay: square 33. post: done, may sell and end the turn.
  */
-export type Step = 'pre' | 'buy' | 'bank' | 'build' | 'atm' | 'pickDeck' | 'auctionPick' | 'auction' | 'auctionPay' | 'post';
+export type Step = 'pre' | 'roll' | 'buy' | 'bank' | 'build' | 'atm' | 'pickDeck' | 'auctionPick' | 'auction' | 'auctionPay' | 'post';
+
+/** What a roll is for. */
+export type RollKind = 'move' | 'shareHit' | 'shareAmount' | 'swGroup' | 'swAmount' | 'rate' | 'fund';
+
+/** A roll the current player still has to make. */
+export type Pending =
+  | { kind: 'shareHit'; bank: number }
+  | { kind: 'shareAmount'; bank: number; share: number }
+  | { kind: 'swGroup' }
+  | { kind: 'swAmount'; group: GroupId }
+  | { kind: 'rate' }
+  | { kind: 'fund' };
+
+export const rollCount = (p: Pending): number => (p.kind === 'shareHit' || p.kind === 'rate' || p.kind === 'fund' ? 1 : 2);
 
 export interface Auction {
   company: number;
@@ -267,13 +291,21 @@ export interface Auction {
   waiting: string[];
   /** Players who admitted they were bluffing. */
   bluffers: string[];
+  /** When the bidder's time runs out (TV clock) and how long they had, in ms. Running out counts as a pass. */
+  deadline: number;
+  limit: number;
 }
 
 export type LogKind =
   | 'roll' | 'buy' | 'rent' | 'shareDiv' | 'noShareDiv' | 'fundDiv' | 'buyShare' | 'buyFund' | 'build' | 'deposit' | 'withdraw'
   | 'loan' | 'repay' | 'insurance' | 'car' | 'sellCar' | 'sell' | 'sellBuilding' | 'sellShare' | 'sellFund' | 'swDiv' | 'noSwDiv'
   | 'rate' | 'fundDay' | 'interestIn' | 'interestOut' | 'card' | 'insured' | 'auction' | 'auctionWin' | 'auctionKeep' | 'auctionNone'
-  | 'bluff' | 'writeOff';
+  | 'bluff' | 'writeOff' | 'cardCash' | 'cardPay' | 'cardAll' | 'cardSavings';
+
+/** Log kinds only the player involved gets to see. */
+export const PRIVATE_KINDS: ReadonlySet<LogKind> = new Set<LogKind>([
+  'deposit', 'withdraw', 'loan', 'repay', 'insurance', 'interestIn', 'interestOut', 'cardSavings',
+]);
 
 export interface LogEntry {
   seq: number;
@@ -291,31 +323,23 @@ export interface LogEntry {
   car?: CarKind;
   rate?: number;
   dice?: number[];
+  /** For rolls: what the dice were for. */
+  roll?: RollKind;
 }
 
-export interface DiceRoll {
-  seq: number;
-  by: string;
-  values: number[];
-  /** What the roll was for. */
-  kind: 'move' | 'shareDiv' | 'shareAmount' | 'swGroup' | 'swAmount' | 'rate' | 'fund';
-}
-
-export interface DrawnCard {
-  seq: number;
-  by: string;
-  deck: Deck;
-  id: string;
-  /** Insurance stopped it. */
-  insured: boolean;
+export interface ClaimSeat {
+  name: string;
+  colorIdx: number;
+  playerId: string | null;
 }
 
 export interface WsPublicState {
-  phase: 'setup' | 'play' | 'gameOver';
+  phase: 'setup' | 'claim' | 'play' | 'gameOver';
   settings: Settings;
   order: string[];
   current: string | null;
   step: Step;
+  pending: Pending | null;
   round: number;
   /** 1–6 (10–60 %). */
   rate: number;
@@ -329,14 +353,44 @@ export interface WsPublicState {
   funds: Record<string, number>[];
   /** For the bank step: what has been bought this visit. */
   bankVisit: { b: number; share: boolean; fund: boolean } | null;
-  /** Money from selling assets this turn (doesn't count towards winning). */
-  sales: number;
   mod: { card: string; mod: Mod } | null;
   auction: Auction | null;
-  dice: DiceRoll | null;
-  card: DrawnCard | null;
+  /** Public events, oldest first. */
   log: LogEntry[];
   winners: string[];
+  /** Everyone's money, revealed when the game is over. */
+  results: Record<string, { capital: number; worth: number }> | null;
+  /** Seats of a loaded game, while players pick theirs. */
+  claim: ClaimSeat[] | null;
+  seq: number;
+}
+
+export interface WsPrivateState extends Wallet {
+  /** Money from selling assets this turn (doesn't count towards winning). */
+  sales: number;
+  /** My own private events (loans, savings, interest…). */
+  notes: LogEntry[];
+  /** VIP only: the latest save. Null when there is nothing to keep. */
+  save?: SfSave | null;
+}
+
+/** A game saved at the start of a turn. Players are stored by seat (index in the turn order). */
+export interface SfSave {
+  v: 1;
+  id: string;
+  savedAt: number;
+  settings: Settings;
+  seats: { name: string; colorIdx: number; p: HostPlayer }[];
+  current: number;
+  round: number;
+  rate: number;
+  owner: (number | null)[];
+  built: boolean[];
+  shares: (number | null)[][];
+  /** funds[bank][seat] */
+  funds: number[][];
+  mod: { card: string; mod: Mod } | null;
+  piles: Record<Deck, string[]>;
   seq: number;
 }
 
@@ -369,7 +423,11 @@ export type WsAction =
   | { type: 'DONE' }
   | { type: 'END_TURN' }
   | { type: 'SKIP' }
-  | { type: 'PLAY_AGAIN' };
+  | { type: 'PLAY_AGAIN' }
+  | { type: 'LOAD'; save: unknown }
+  | { type: 'CLAIM_SEAT'; seat: number }
+  | { type: 'RESUME' }
+  | { type: 'CANCEL_LOAD' };
 
 // ---------- helpers ----------
 
@@ -409,10 +467,13 @@ export function assetValue(s: Pick<WsPublicState, 'owner' | 'built' | 'shares' |
 }
 
 /** Cash + bankbook − loans: what counts towards winning. */
-export const capital = (p: PlayerState) => p.cash + p.bank - p.loans * LOAN_SIZE;
+export const capital = (p: Wallet) => p.cash + p.bank - p.loans * LOAN_SIZE;
 
-/** Total worth including assets (for ranking). */
-export const netWorth = (s: WsPublicState, id: string) => (s.players[id] ? capital(s.players[id]) + assetValue(s, id) : 0);
+/** Does the owner of this company own its whole group (double rent)? */
+export function fullStreet(owner: (string | null)[], c: number): boolean {
+  const o = owner[c];
+  return !!o && ownsGroup(owner, o, COMPANIES[c].group);
+}
 
 /** Companies a player may put up for auction: not ones in a complete group, unless that is all they own. */
 export function auctionable(owner: (string | null)[], id: string): number[] {
