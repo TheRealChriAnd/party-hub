@@ -9,6 +9,8 @@ export const DECK = { blue: 6, red: 11 } as const;
 export const VOTE_RESULT_MS = 4500;
 export const ENACTED_MS = 4000;
 export const POWER_RESULT_MS = 4500;
+/** How long the elimination shot plays before a hit on the Secret Leader ends the game. */
+export const SHOT_MS = 3200;
 
 export type Team = 'blue' | 'red';
 export type Role = 'blue' | 'red' | 'leader';

@@ -22,7 +22,7 @@ and the TV, every phone and the word list follow it.
 | 🃏 **Cheeky Cards** (*Fräckt & Fyndigt*) | 3–16 | Fill in the blank with the funniest card from your hand. A judge (or everyone) picks the winner. |
 | 📈 **Stock Fever** (*Aktiefeber*) | 2–6 | Race around the board buying companies, bank shares and funds. Be first to reach the target capital. |
 | 🛷 **Doodle Downhill** (*Klotterbacken*) | 1–12 | Draw a sled track on your phone that lands the stunt contract, then watch everyone's runs on the TV. |
-| 🎭 **Secret Alliance** (*Hemliga alliansen*) | 5–10 | A hidden-role game. Blue tries to pass 5 Blue policies or find the Secret Leader; Red bluffs its way to 6 Red policies. |
+| 🎭 **Secret Alliance** (*Hemliga alliansen*) | 5–10 | A hidden-role game. The Alliance (blue) tries to pass 5 blue policies or find the Secret Leader; the Traitors (red) bluff their way to 6 red policies. |
 
 ## Run locally
 
@@ -336,15 +336,16 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
 ### Secret Alliance rules
 
 - **Roles:** everyone secretly gets a role on their phone (press and hold to peek). Players are on
-  the Blue Team, the Red Team, or are the Secret Leader, who is on the Red Team. Reds and the Leader
-  know each other; Blues know nobody. Team sizes: 5–6 players → 2 Red, 7–8 → 3 Red, 9–10 → 4 Red
-  (always including the Leader).
+  the Alliance (blue, torch icon), the Traitors (red, crown icon), or are the Secret Leader, who is a
+  Traitor. Traitors and the Leader know each other; Alliance members know nobody. Team sizes:
+  5–6 players → 2 Traitors, 7–8 → 3, 9–10 → 4 (always including the Leader).
 - **Each round** the President (rotating in seat order) nominates a Chancellor. Everyone else votes
   YES or NO on their phone; the votes are shown on the TV. A majority of YES elects the government.
 - **Term limits:** the last elected Chancellor cannot be nominated. With more than 5 players alive,
   the last elected President cannot be nominated either.
-- **Policies:** the deck has 6 Blue and 11 Red policies. The President draws 3 and secretly
-  discards one. The Chancellor discards one of the remaining 2, and the last one is enacted.
+- **Policies:** the deck has 6 blue and 11 red policies. The President draws 3 and taps the 2 to
+  send to the Chancellor; the third is discarded. The Chancellor taps the one to enact; the other is
+  discarded.
   Lying about the cards is allowed.
 - **Three rejected governments in a row** enact the top policy of the deck. That policy gives no
   power, and the term limits reset.
@@ -352,10 +353,10 @@ A digital take on the classic Swedish stock-market board game, played on a 40-sq
   - 5–6 players: –, –, Next President, Eliminate, Eliminate.
   - 7–8 players: –, Investigate, Next President, Eliminate, Eliminate.
   - 9–10 players: Investigate, Investigate, Next President, Eliminate, Eliminate.
-  - Investigate secretly shows the President the player's role card: Blue, Red or Secret Leader.
-  - Eliminated players' roles stay secret unless they were the Leader.
-- **Winning:** Blue wins with 5 Blue policies or by eliminating the Secret Leader. Red wins with
-  6 Red policies.
+  - Investigate secretly shows the President the player's role card: Alliance, Traitor or Secret Leader.
+  - Eliminations play a pistol-shot animation on the TV. The roles stay secret unless the player was the Leader.
+- **Winning:** the Alliance wins with 5 blue policies or by eliminating the Secret Leader. The
+  Traitors win with 6 red policies.
 
 ## Security & privacy
 See [SECURITY.md](SECURITY.md). In short: room codes are short and guessable, so this is
