@@ -139,11 +139,14 @@ describe('Stock Fever host', () => {
   it('rolls for a new rate on square 37', () => {
     const g = setup(['a', 'b']);
     const id = g.pub().current!;
+    const start = g.pub().rates;
+    expect(start).toEqual([g.pub().rate]);
     g.rollTo(36, 1);
     expect(g.pub().pending).toEqual({ kind: 'rate' });
     g.dice(5);
     g.act(id, { type: 'ROLL' });
     expect(g.pub().rate).toBe(5);
+    expect(g.pub().rates).toEqual([...start, 5]);
     expect(g.pub().step).toBe('post');
   });
 

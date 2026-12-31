@@ -71,7 +71,7 @@ export function Flag({ bank, className = 'h-[1em] w-[1.5em]' }: { bank: number; 
 /** A player on foot, facing right. The legs swing while walking. */
 export function Walker({ color, walking }: { color: string; walking: boolean }) {
   return (
-    <svg viewBox="0 0 24 34" className="h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)]" aria-hidden>
+    <svg viewBox="0 0 24 34" className={`h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)] ${walking ? 'sf-step' : ''}`} aria-hidden>
       <g className={walking ? 'sf-leg-a' : ''} style={{ transformOrigin: '12px 21px' }}>
         <path d="M12 21 L9 32" stroke="#1f2937" strokeWidth="3.4" strokeLinecap="round" />
       </g>
@@ -87,10 +87,23 @@ export function Walker({ color, walking }: { color: string; walking: boolean }) 
   );
 }
 
-/** A battered old car, facing right. */
-export function ScrapCar({ color }: { color: string }) {
+/** A tyre with a spoked hub that spins while driving. */
+function Wheel({ x, y, r, hub, hubColor, spin }: { x: number; y: number; r: number; hub: number; hubColor: string; spin: boolean }) {
   return (
-    <svg viewBox="0 0 48 28" className="h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)]" aria-hidden>
+    <g>
+      <circle cx={x} cy={y} r={r} fill="#111827" />
+      <g className={spin ? 'sf-wheel' : ''}>
+        <circle cx={x} cy={y} r={hub} fill={hubColor} />
+        <path d={`M${x - hub} ${y} H${x + hub} M${x} ${y - hub} V${y + hub}`} stroke="#111827" strokeWidth="0.6" />
+      </g>
+    </g>
+  );
+}
+
+/** A battered old car, facing right. */
+export function ScrapCar({ color, driving = false }: { color: string; driving?: boolean }) {
+  return (
+    <svg viewBox="0 0 48 28" className={`h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)] ${driving ? 'sf-rumble' : ''}`} aria-hidden>
       <path d="M3 19 L3 12 L10 11 L14 4 L31 4 L37 11 L45 12.5 L45 19 Z" fill={color} stroke="#0f172a" strokeWidth="1.3" strokeLinejoin="round" />
       <path d="M15.5 5.5 L12.5 10.5 L22 10.5 L22 5.5 Z M24 5.5 L24 10.5 L34 10.5 L30 5.5 Z" fill="#bae6fd" stroke="#0f172a" strokeWidth="0.8" />
       <path d="M24 6 L28 9" stroke="#0f172a" strokeWidth="0.6" />
@@ -99,24 +112,24 @@ export function ScrapCar({ color }: { color: string }) {
       <circle cx="39" cy="16" r="1.2" fill="#92400e" opacity="0.85" />
       <path d="M41 13 l2 1.5 -1.5 1" stroke="#0f172a" strokeWidth="0.7" fill="none" />
       <rect x="0.5" y="16.5" width="3" height="2" fill="#64748b" />
-      <circle cx="12" cy="20.5" r="4.4" fill="#111827" /><circle cx="12" cy="20.5" r="1.6" fill="#9ca3af" />
-      <circle cx="36" cy="20.5" r="4.4" fill="#111827" /><circle cx="36" cy="20.5" r="1.6" fill="#9ca3af" />
+      <Wheel x={12} y={20.5} r={4.4} hub={1.6} hubColor="#9ca3af" spin={driving} />
+      <Wheel x={36} y={20.5} r={4.4} hub={1.6} hubColor="#9ca3af" spin={driving} />
       <circle cx="-1" cy="15" r="2" fill="#9ca3af" opacity="0.6" />
     </svg>
   );
 }
 
 /** A low sports car, facing right. */
-export function SportCar({ color }: { color: string }) {
+export function SportCar({ color, driving = false }: { color: string; driving?: boolean }) {
   return (
-    <svg viewBox="0 0 56 24" className="h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)]" aria-hidden>
+    <svg viewBox="0 0 56 24" className={`h-full w-auto overflow-visible drop-shadow-[0_0.15em_0.15em_rgb(0_0_0/0.5)] ${driving ? 'sf-rumble' : ''}`} aria-hidden>
       <path d="M2 9 L2 5 L7 5 L7 8.5 Z" fill="#0f172a" />
       <path d="M2 17 L2 11 Q6 8.5 14 8 L22 3.5 Q30 2 37 5 L46 9.5 Q53 11 54.5 14 L54 17 Z" fill={color} stroke="#0f172a" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M22.5 5 Q29 3.2 34.5 6 L38 9 L19 9 Z" fill="#bae6fd" stroke="#0f172a" strokeWidth="0.8" />
       <path d="M8 12.5 L48 12.5" stroke="#fff" strokeOpacity="0.55" strokeWidth="1.2" />
       <path d="M51 12 l3 0.8" stroke="#fde68a" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="13" cy="17.5" r="4.6" fill="#111827" /><circle cx="13" cy="17.5" r="2.2" fill="#e5e7eb" />
-      <circle cx="44" cy="17.5" r="4.6" fill="#111827" /><circle cx="44" cy="17.5" r="2.2" fill="#e5e7eb" />
+      <Wheel x={13} y={17.5} r={4.6} hub={2.2} hubColor="#e5e7eb" spin={driving} />
+      <Wheel x={44} y={17.5} r={4.6} hub={2.2} hubColor="#e5e7eb" spin={driving} />
     </svg>
   );
 }
