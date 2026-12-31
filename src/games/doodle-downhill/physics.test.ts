@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inkOf, simulate, Sim, type Course, type Stroke } from './physics';
-import { finishStroke } from './geometry';
+import { eraseCircle, eraseStrokes, finishStroke } from './geometry';
 import { LEVELS, pickLevels } from './levels';
 import { scoreRun } from './rules';
 import solutions from './solutions.json';
@@ -77,5 +77,20 @@ describe('Doodle Downhill physics', () => {
   it('spreads levels over the difficulty order', () => {
     expect(pickLevels(3).map((l) => l.id)).toEqual(['first-flip', 'stepping-stone', 'grand-finale']);
     expect(pickLevels(8)).toHaveLength(8);
+  });
+});
+
+describe('Doodle Downhill eraser', () => {
+  it('cuts a gap out of the middle of a line, keeping both ends', () => {
+    expect(eraseCircle([0, 0, 100, 0], 50, 0, 10)).toEqual([[0, 0, 40, 0], [60, 0, 100, 0]]);
+  });
+
+  it('trims an end, drops tiny leftovers and leaves untouched lines alone', () => {
+    expect(eraseCircle([0, 0, 100, 0], 0, 0, 30)).toEqual([[30, 0, 100, 0]]);
+    expect(eraseCircle([0, 0, 100, 0], 97, 0, 5)).toEqual([[0, 0, 92, 0]]);
+    expect(eraseCircle([0, 0, 100, 0], 50, 40, 10)).toBeNull();
+    const strokes: Stroke[] = [{ pts: [0, 0, 100, 0], boost: true }];
+    expect(eraseStrokes(strokes, 50, 40, 10)).toBe(strokes);
+    expect(eraseStrokes(strokes, 50, 0, 10)).toEqual([{ pts: [0, 0, 40, 0], boost: true }, { pts: [60, 0, 100, 0], boost: true }]);
   });
 });

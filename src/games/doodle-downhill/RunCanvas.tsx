@@ -156,7 +156,7 @@ export function RunCanvas({
       const v = props.current.view?.(canvas.clientWidth, canvas.clientHeight) ?? fitView(canvas.clientWidth, canvas.clientHeight);
       // Nothing moves while the sled waits or after the effects settle: skip redrawing (saves battery on phones).
       const busy = (origin != null && sim.status === 'running') || fx.particles.length > 0 || fx.popups.length > 0 || fx.shake > 0 || fx.pieces.some((p) => p.y < 1200);
-      const key = `,,`;
+      const key = `${v.scale},${v.x},${v.y}`;
       if (!busy && !resized && drawn === key) return;
       drawn = key;
       g.setTransform(1, 0, 0, 1, 0, 0);

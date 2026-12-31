@@ -93,3 +93,66 @@ export function curve(ctrl: readonly number[], step = 6): number[] {
 
 /** What a drawn stroke becomes: simplified, whole pixels. */
 export const finishStroke = (pts: readonly number[]) => quantize(simplify(pts, 3));
+
+/** Smallest piece an eraser leaves behind. */
+const MIN_PIECE = 6;
+
+/**
+ * Cuts away the part of a polyline inside a circle. Returns the pieces left (in whole pixels),
+ * or `null` if the circle doesn't touch the line.
+ */
+export function eraseCircle(pts: readonly number[], cx: number, cy: number, r: number): number[][] | null {
+  const pieces: number[][] = [];
+  let cur: number[] = [];
+  let hit = false;
+  const flush = () => {
+    if (cur.length >= 4) pieces.push(cur);
+    cur = [];
+  };
+  if ((pts[0] - cx) ** 2 + (pts[1] - cy) ** 2 >= r * r) cur.push(pts[0], pts[1]);
+  else hit = true;
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    const ax = pts[i - 2], ay = pts[i - 1], bx = pts[i], by = pts[i + 1];
+    const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
+    const a = dx * dx + dy * dy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * a * c;
+    if (a === 0) continue;
+    const s = disc > 0 ? Math.sqrt(disc) : 0;
+    const t1 = (-b - s) / (2 * a);
+    const t2 = (-b + s) / (2 * a);
+    // The segment is inside the circle for t in (t1, t2).
+    if (disc <= 0 || t2 <= 0 || t1 >= 1) {
+      cur.push(bx, by);
+      continue;
+    }
+    hit = true;
+    if (t1 > 0) cur.push(ax + dx * t1, ay + dy * t1);
+    flush();
+    if (t2 < 1) cur.push(ax + dx * t2, ay + dy * t2, bx, by);
+  }
+  flush();
+  if (!hit) return null;
+  return pieces.map(quantize).filter((p) => {
+    let len = 0;
+    for (let i = 2; i < p.length; i += 2) len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    return p.length >= 4 && len >= MIN_PIECE;
+  });
+}
+
+/** Erases a circle from every stroke (keeping each piece's boost). Returns the same array if nothing was touched. */
+export function eraseStrokes<S extends { pts: number[]; boost?: boolean }>(strokes: S[], cx: number, cy: number, r: number): S[] {
+  let changed = false;
+  const out: S[] = [];
+  for (const s of strokes) {
+    const pieces = eraseCircle(s.pts, cx, cy, r);
+    if (!pieces) {
+      out.push(s);
+      continue;
+    }
+    changed = true;
+    for (const pts of pieces) out.push({ ...s, pts });
+  }
+  return changed ? out : strokes;
+}

@@ -59,13 +59,18 @@ function Scoreboard({ state, lobby }: { state: DdPublicState; lobby: LobbyState 
   );
 }
 
-/** A 16:9 stage that fills the available space. */
-function Stage({ children }: { children: ReactNode }) {
+/** The course fills the whole TV; the HUD floats on soft gradients at the top and bottom edges. */
+function FullBleed({ canvas, top, corner, bottom, children }: { canvas: ReactNode; top: ReactNode; corner: ReactNode; bottom: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-      <div className="relative aspect-video h-full max-w-full overflow-hidden rounded-3xl border border-white/10 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)]">
-        {children}
-      </div>
+    <div className="absolute inset-0 overflow-hidden">
+      {canvas}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-zinc-950/70 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-zinc-950/70 to-transparent" />
+      {/* Centred, clear of the start ramp in the top-left corner. */}
+      <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-2 pt-6">{top}</div>
+      <div className="absolute top-6 right-10 flex flex-col items-end gap-3">{corner}</div>
+      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2.5 px-10 pb-6">{bottom}</div>
+      {children}
     </div>
   );
 }
@@ -102,47 +107,57 @@ function Setup({ state, lobby, player, tvNow }: { state: DdPublicState; lobby: L
   );
 }
 
-function Drawing({ state, level, player, tvNow }: { state: DdPublicState; level: Level; player: Lookup; tvNow: () => number }) {
+function Drawing({ state, lobby, level, player, tvNow }: { state: DdPublicState; lobby: LobbyState; level: Level; player: Lookup; tvNow: () => number }) {
   const t = useT(STRINGS);
   const now = useNow(200, tvNow);
   const left = secondsLeft(state.drawEndsAt, now);
   const total = state.settings.drawSeconds;
   const allIn = state.drawing.every((id) => state.submitted.includes(id) || !player(id)?.connected);
   return (
-    <>
-      <div className="flex w-full items-center justify-between gap-6">
-        <div className="flex items-center gap-4 text-3xl font-semibold">
-          <PenLine className="size-8 text-accent" /> {left === 0 ? t.timeUp : allIn ? t.allIn : t.drawNow}
-        </div>
-        <Contract level={level} className="text-2xl" />
-        <div className={`relative grid size-20 shrink-0 place-items-center rounded-full text-3xl font-semibold tabular-nums ${left <= 10 ? 'text-rose-300' : ''}`}>
-          <svg className="absolute inset-0 -rotate-90" viewBox="0 0 40 40">
-            <circle cx="20" cy="20" r="18" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="3" />
-            <circle cx="20" cy="20" r="18" fill="none" stroke={left <= 10 ? '#fb7185' : '#fbbf24'} strokeWidth="3" strokeLinecap="round"
-              strokeDasharray={113.1} strokeDashoffset={113.1 * (1 - left / total)} className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
-          </svg>
-          {left}
-        </div>
-      </div>
-      <Stage>
-        <RunCanvas level={level} strokes={[]} color="#e0f2fe" startAt={null} clock={tvNow} className="size-full" />
-      </Stage>
-      <div className="flex flex-wrap justify-center gap-2.5">
-        {state.drawing.map((id) => {
-          const p = player(id);
-          if (!p) return null;
-          const ok = state.submitted.includes(id);
-          return (
-            <div key={id} className={`flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-all duration-500 ${
-              ok ? 'border-good/40 bg-good/10' : 'animate-breathe border-white/10 bg-zinc-900/85'
-            }`}>
-              <PlayerChip player={p} />
-              {ok ? <Check className="animate-enter-scale size-5 text-good" strokeWidth={2.5} /> : <PenLine className="size-5 text-white/35" />}
-            </div>
-          );
-        })}
-      </div>
-    </>
+    <FullBleed
+      canvas={<RunCanvas level={level} strokes={[]} color="#e0f2fe" startAt={null} clock={tvNow} className="size-full" />}
+      top={
+        <>
+          <Header state={state} />
+          <div className="flex items-center gap-3 text-3xl font-semibold">
+            <PenLine className="size-8 text-accent" /> {left === 0 ? t.timeUp : allIn ? t.allIn : t.drawNow}
+          </div>
+        </>
+      }
+      corner={
+        <>
+          <div className={`relative grid size-20 shrink-0 place-items-center rounded-full bg-zinc-950/70 text-3xl font-semibold tabular-nums ${left <= 10 ? 'text-rose-300' : ''}`}>
+            <svg className="absolute inset-0 -rotate-90" viewBox="0 0 40 40">
+              <circle cx="20" cy="20" r="18" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="3" />
+              <circle cx="20" cy="20" r="18" fill="none" stroke={left <= 10 ? '#fb7185' : '#fbbf24'} strokeWidth="3" strokeLinecap="round"
+                strokeDasharray={113.1} strokeDashoffset={113.1 * (1 - left / total)} className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
+            </svg>
+            {left}
+          </div>
+          <Contract level={level} className="flex-col items-end text-2xl" />
+        </>
+      }
+      bottom={
+        <>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            {state.drawing.map((id) => {
+              const p = player(id);
+              if (!p) return null;
+              const ok = state.submitted.includes(id);
+              return (
+                <div key={id} className={`flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-all duration-500 ${
+                  ok ? 'border-good/40 bg-emerald-950/85' : 'animate-breathe border-white/10 bg-zinc-900/85'
+                }`}>
+                  <PlayerChip player={p} />
+                  {ok ? <Check className="animate-enter-scale size-5 text-good" strokeWidth={2.5} /> : <PenLine className="size-5 text-white/35" />}
+                </div>
+              );
+            })}
+          </div>
+          <Scoreboard state={state} lobby={lobby} />
+        </>
+      }
+    />
   );
 }
 
@@ -167,7 +182,7 @@ function Breakdown({ score, run }: { score: Score; run: PublicRun }) {
   );
 }
 
-function Showcase({ state, level, player, tvNow }: { state: DdPublicState; level: Level; player: Lookup; tvNow: () => number }) {
+function Showcase({ state, lobby, level, player, tvNow }: { state: DdPublicState; lobby: LobbyState; level: Level; player: Lookup; tvNow: () => number }) {
   const t = useT(STRINGS);
   const run = state.runs[state.runIndex];
   const now = useNow(250, tvNow);
@@ -179,38 +194,43 @@ function Showcase({ state, level, player, tvNow }: { state: DdPublicState; level
   const intro = now < state.runStartsAt + INTRO_MS;
   const ended = !!hud && hud.status !== 'running';
   return (
-    <>
-      <div className="flex w-full items-center justify-between gap-6">
-        <div className="flex items-center gap-4 text-3xl font-semibold">
-          {p && <PlayerChip player={p} size="lg" />}
-          <span className="text-xl text-white/45 tabular-nums">{state.runIndex + 1}/{state.runs.length}</span>
-        </div>
-        <Contract level={level} hud={hud ?? undefined} goal={hud?.status === 'goal'} className="text-2xl" />
-      </div>
-      <Stage>
+    <FullBleed
+      canvas={
         <RunCanvas key={`${state.round}-${state.runIndex}`} level={level} strokes={run.strokes} color={color}
           startAt={state.runStartsAt + INTRO_MS} clock={tvNow} onHud={setHud} labels={{ flip }} className="size-full" />
-        {intro && (
-          <div className="absolute inset-0 grid place-items-center bg-zinc-950/55">
-            <div className="animate-enter-scale flex flex-col items-center gap-4 rounded-3xl border border-white/10 bg-zinc-900/90 px-14 py-8">
-              <div className="eyebrow text-xl">{t.upNext}</div>
-              {p && <PlayerChip player={p} size="lg" />}
-            </div>
+      }
+      top={
+        <>
+          <Header state={state} />
+          <div className="flex items-center gap-4 text-3xl font-semibold">
+            {p && <PlayerChip player={p} size="lg" />}
+            <span className="text-xl text-white/55 tabular-nums">{state.runIndex + 1}/{state.runs.length}</span>
           </div>
-        )}
-        {ended && hud && (
-          <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/45">
-            <div className="animate-enter-scale flex min-w-[26rem] flex-col gap-4 rounded-3xl border border-white/10 bg-zinc-900/95 px-10 py-7 text-left shadow-2xl">
-              <div className={`text-5xl font-semibold tracking-tight ${hud.status === 'goal' ? 'text-good' : 'text-rose-300'}`}>
-                {t.status[hud.status]}
-              </div>
-              {hud.lost > 0 && <div className="-mt-2 text-xl text-white/50">{t.lost(hud.lost)}</div>}
-              <Breakdown score={run.score} run={run} />
-            </div>
+        </>
+      }
+      corner={<Contract level={level} hud={hud ?? undefined} goal={hud?.status === 'goal'} className="flex-col items-end text-2xl" />}
+      bottom={<Scoreboard state={state} lobby={lobby} />}
+    >
+      {intro && (
+        <div className="absolute inset-0 grid place-items-center bg-zinc-950/55">
+          <div className="animate-enter-scale flex flex-col items-center gap-4 rounded-3xl border border-white/10 bg-zinc-900/90 px-14 py-8">
+            <div className="eyebrow text-xl">{t.upNext}</div>
+            {p && <PlayerChip player={p} size="lg" />}
           </div>
-        )}
-      </Stage>
-    </>
+        </div>
+      )}
+      {ended && hud && (
+        <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/45">
+          <div className="animate-enter-scale flex min-w-[26rem] flex-col gap-4 rounded-3xl border border-white/10 bg-zinc-900/95 px-10 py-7 text-left shadow-2xl">
+            <div className={`text-5xl font-semibold tracking-tight ${hud.status === 'goal' ? 'text-good' : 'text-rose-300'}`}>
+              {t.status[hud.status]}
+            </div>
+            {hud.lost > 0 && <div className="-mt-2 text-xl text-white/50">{t.lost(hud.lost)}</div>}
+            <Breakdown score={run.score} run={run} />
+          </div>
+        </div>
+      )}
+    </FullBleed>
   );
 }
 
@@ -282,15 +302,21 @@ function GameOver({ state, player }: { state: DdPublicState; player: Lookup }) {
 export default function DoodleDownhillTV({ state, lobby, tvNow }: TVGameProps<DdPublicState>) {
   const player: Lookup = (id) => lobby.players.find((p) => p.id === id);
   const level = levelById(state.levelId ?? '');
+  if ((state.phase === 'drawing' || state.phase === 'showcase') && level) {
+    return (
+      <div className="relative h-full overflow-hidden">
+        {state.phase === 'drawing'
+          ? <Drawing key={state.round} state={state} lobby={lobby} level={level} player={player} tvNow={tvNow} />
+          : <Showcase key={state.round} state={state} lobby={lobby} level={level} player={player} tvNow={tvNow} />}
+      </div>
+    );
+  }
   return (
     <div className="flex h-full flex-col items-center gap-5 overflow-hidden px-12 pt-8 pb-16 text-center">
       <Header state={state} />
       {state.phase === 'setup' && <Setup state={state} lobby={lobby} player={player} tvNow={tvNow} />}
-      {state.phase === 'drawing' && level && <Drawing key={state.round} state={state} level={level} player={player} tvNow={tvNow} />}
-      {state.phase === 'showcase' && level && <Showcase key={state.round} state={state} level={level} player={player} tvNow={tvNow} />}
       {state.phase === 'roundEnd' && <RoundEnd key={state.round} state={state} player={player} />}
       {state.phase === 'gameOver' && <GameOver state={state} player={player} />}
-      {(state.phase === 'drawing' || state.phase === 'showcase') && <Scoreboard state={state} lobby={lobby} />}
     </div>
   );
 }

@@ -22,7 +22,7 @@ function background(g: CanvasRenderingContext2D) {
   sky.addColorStop(0.6, '#17204a');
   sky.addColorStop(1, '#2a2f5e');
   g.fillStyle = sky;
-  g.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
+  g.fillRect(-800, -800, WORLD_W + 1600, WORLD_H + 1600);
   g.fillStyle = 'rgba(255,255,255,0.7)';
   for (const [x, y, r] of STARS) {
     g.globalAlpha = 0.25 + (r - 0.6) * 0.5;
@@ -46,12 +46,12 @@ function background(g: CanvasRenderingContext2D) {
   const ridge = (base: number, amp: number, seed: number, color: string) => {
     g.fillStyle = color;
     g.beginPath();
-    g.moveTo(-200, WORLD_H + 200);
-    for (let x = -200; x <= WORLD_W + 200; x += 80) {
+    g.moveTo(-800, WORLD_H + 800);
+    for (let x = -800; x <= WORLD_W + 800; x += 80) {
       const h = Math.abs(Math.sin(x * 0.004 + seed) * 0.7 + Math.sin(x * 0.011 + seed * 2) * 0.3);
       g.lineTo(x, base - h * amp);
     }
-    g.lineTo(WORLD_W + 200, WORLD_H + 200);
+    g.lineTo(WORLD_W + 800, WORLD_H + 800);
     g.fill();
   };
   ridge(720, 300, 1.3, 'rgba(99,102,241,0.10)');
