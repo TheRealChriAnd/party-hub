@@ -2,16 +2,18 @@ import type { GameAction } from '../../core/protocol';
 import { shuffle } from '../../core/ids';
 import type { GameHost, GameHostContext } from '../types';
 import {
-  BANKS, BID_STEP, BLUFF_FINE, CARDS, CARS, COMPANIES, DECKS, DEFAULT_SETTINGS, DEPOSIT_STEP, FUNDS_PER_BANK, GROUPS, GROUP_TARGET_OPTIONS,
-  INSURANCE, LOAN_SIZE, MAX_DEPOSIT, MAX_LOANS, MIN_PLAYERS, PASSES_OUT, START_CASH, TARGET_OPTIONS,
+  BANKS, BID_SECONDS_OPTIONS, BID_STEP, BLUFF_FINE, CARDS, CARS, COMPANIES, DECKS, DEFAULT_SETTINGS, DEPOSIT_STEP, FUNDS_PER_BANK, GROUPS,
+  GROUP_TARGET_OPTIONS, INSURANCE, LOAN_SIZE, MAX_DEPOSIT, MAX_LOANS, MIN_PLAYERS, PASSES_OUT, PRIVATE_KINDS, START_CASH, TARGET_OPTIONS,
   assetValue, auctionable, capital, findCard, interest, isDeck, isInt, moveTarget, ownedCompanies, ownsGroup, rentFor, square,
-  type Auction, type CardDef, type Deck, type DiceRoll, type DrawnCard, type GroupId, type LogEntry, type Mod, type PlayerState,
-  type Settings, type Step, type WsAction, type WsPublicState,
+  type Auction, type CardDef, type ClaimSeat, type Deck, type GroupId, type HostPlayer, type LogEntry, type Mod, type Pending,
+  type RollKind, type Settings, type SfSave, type Step, type WsAction, type WsPrivateState, type WsPublicState,
 } from './rules';
+import { parseSave } from './save';
 
 const LOG_SIZE = 40;
+const NOTES_SIZE = 12;
 
-const newPlayer = (): PlayerState => ({ pos: 40, cash: START_CASH, bank: 0, loans: 0, car: null, insured: false });
+const newPlayer = (): HostPlayer => ({ pos: 40, cash: START_CASH, bank: 0, loans: 0, car: null, insured: false });
 const emptyShares = () => BANKS.map(() => Array<string | null>(6).fill(null));
 const emptyFunds = () => BANKS.map(() => ({}) as Record<string, number>);
 
@@ -22,8 +24,9 @@ export class StockFeverHost implements GameHost {
   turn = 0;
   round = 0;
   step: Step = 'pre';
+  pending: Pending | null = null;
   rate = 1;
-  players: Record<string, PlayerState> = {};
+  players: Record<string, HostPlayer> = {};
   owner: (string | null)[] = COMPANIES.map(() => null);
   built: boolean[] = COMPANIES.map(() => false);
   shares = emptyShares();
@@ -32,19 +35,25 @@ export class StockFeverHost implements GameHost {
   sales = 0;
   mod: WsPublicState['mod'] = null;
   auction: Auction | null = null;
-  dice: DiceRoll | null = null;
-  card: DrawnCard | null = null;
   log: LogEntry[] = [];
+  notes: Record<string, LogEntry[]> = {};
   winners: string[] = [];
+  results: WsPublicState['results'] = null;
+  claim: { seats: ClaimSeat[]; save: SfSave } | null = null;
+  save: SfSave | null = null;
+  private gameId = '';
   private seq = 0;
   private piles: Record<Deck, string[]> = { atm: [], inspection: [], news: [] };
+  private bidTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private ctx: GameHostContext,
     private random: () => number = Math.random,
   ) {}
 
-  dispose(): void {}
+  dispose(): void {
+    clearTimeout(this.bidTimer);
+  }
 
   get current(): string | null {
     return this.phase === 'play' ? (this.order[this.turn] ?? null) : null;
@@ -57,28 +66,38 @@ export class StockFeverHost implements GameHost {
       order: [...this.order],
       current: this.current,
       step: this.step,
+      pending: this.pending ? { ...this.pending } : null,
       round: this.round,
       rate: this.rate,
-      players: Object.fromEntries(Object.entries(this.players).map(([id, p]) => [id, { ...p }])),
+      players: Object.fromEntries(Object.entries(this.players).map(([id, p]) => [id, { pos: p.pos, car: p.car }])),
       owner: [...this.owner],
       built: [...this.built],
       shares: this.shares.map((s) => [...s]),
       funds: this.funds.map((f) => ({ ...f })),
       bankVisit: this.bankVisit ? { ...this.bankVisit } : null,
-      sales: this.sales,
       mod: this.mod ? { card: this.mod.card, mod: { ...this.mod.mod } } : null,
       auction: this.auction ? { ...this.auction, bidders: [...this.auction.bidders], passes: { ...this.auction.passes }, waiting: [...this.auction.waiting], bluffers: [...this.auction.bluffers] } : null,
-      dice: this.dice ? { ...this.dice, values: [...this.dice.values] } : null,
-      card: this.card ? { ...this.card } : null,
       log: this.log.map((e) => ({ ...e })),
       winners: [...this.winners],
+      results: this.results ? structuredClone(this.results) : null,
+      claim: this.claim ? this.claim.seats.map((s) => ({ ...s })) : null,
       seq: this.seq,
     };
   }
 
-  /** Everything is public. */
-  getPrivateState(): null {
-    return null;
+  getPrivateState(playerId: string): WsPrivateState | null {
+    const p = this.players[playerId];
+    if (!p || this.phase === 'setup' || this.phase === 'claim') return null;
+    const priv: WsPrivateState = {
+      cash: p.cash,
+      bank: p.bank,
+      loans: p.loans,
+      insured: p.insured,
+      sales: playerId === this.current ? this.sales : 0,
+      notes: (this.notes[playerId] ?? []).map((e) => ({ ...e })),
+    };
+    if (this.player(playerId)?.isVip) priv.save = this.phase === 'play' ? this.save : null;
+    return priv;
   }
 
   // ---------- helpers ----------
@@ -91,14 +110,20 @@ export class StockFeverHost implements GameHost {
     return (Math.floor(this.random() * 6) % 6) + 1;
   }
 
-  private roll(by: string, count: number, kind: DiceRoll['kind']): number[] {
+  private roll(by: string, count: number, kind: RollKind): number[] {
     const values = Array.from({ length: count }, () => this.die());
-    if (kind === 'move') this.dice = { seq: ++this.seq, by, values, kind };
+    this.addLog({ kind: 'roll', by, dice: values, roll: kind });
     return values;
   }
 
+  /** Private kinds only go to the player's own notes. */
   private addLog(entry: Omit<LogEntry, 'seq'>): void {
-    this.log.push({ seq: ++this.seq, ...entry });
+    const e = { seq: ++this.seq, ...entry };
+    if (PRIVATE_KINDS.has(e.kind)) {
+      this.notes[e.by] = [...(this.notes[e.by] ?? []), e].slice(-NOTES_SIZE);
+      return;
+    }
+    this.log.push(e);
     if (this.log.length > LOG_SIZE) this.log.splice(0, this.log.length - LOG_SIZE);
   }
 
@@ -121,11 +146,15 @@ export class StockFeverHost implements GameHost {
     const p = this.players[id];
     const insured = !!card.bad && p.insured;
     if (deck === 'news') this.mod = null;
-    this.card = { seq: ++this.seq, by: id, deck, id: cardId, insured };
     this.addLog({ kind: insured ? 'insured' : 'card', by: id, deck, card: cardId });
-    this.ctx.sound(card.bad && !insured ? 'threat' : 'card');
     this.step = 'post';
     if (!insured) this.apply(id, card);
+  }
+
+  private cardCash(id: string, amount: number): void {
+    if (!amount) return;
+    this.players[id].cash += amount;
+    this.addLog({ kind: 'cardCash', by: id, amount });
   }
 
   private apply(id: string, card: CardDef): void {
@@ -134,38 +163,43 @@ export class StockFeverHost implements GameHost {
     for (const fx of card.fx) {
       switch (fx.k) {
         case 'cash':
-          p.cash += fx.n;
+          this.cardCash(id, fx.n);
           break;
         case 'perBuilding':
-          p.cash += fx.n * mine.filter((c) => this.built[c]).length;
+          this.cardCash(id, fx.n * mine.filter((c) => this.built[c]).length);
           break;
         case 'perCompany':
-          p.cash += fx.n * mine.length;
+          this.cardCash(id, fx.n * mine.length);
           break;
         case 'perFund':
-          p.cash += fx.n * this.funds.reduce((sum, f) => sum + (f[id] ?? 0), 0);
+          this.cardCash(id, fx.n * this.funds.reduce((sum, f) => sum + (f[id] ?? 0), 0));
           break;
         case 'fromEach':
           for (const other of this.order) {
             if (other === id || !this.players[other]) continue;
             this.players[other].cash -= fx.n;
             p.cash += fx.n;
+            this.addLog({ kind: 'cardPay', by: other, other: id, amount: fx.n });
           }
           break;
         case 'everyone':
           for (const other of this.order) if (this.players[other]) this.players[other].cash += fx.n;
+          this.addLog({ kind: 'cardAll', by: id, amount: fx.n });
           break;
         case 'depositPct': {
           const amount = Math.round((p.bank * fx.pct) / 100);
           if (amount > 0) p.cash += amount;
           else p.bank += amount;
+          if (amount) this.addLog({ kind: 'cardSavings', by: id, amount });
           break;
         }
         case 'rateRoll':
-          this.setRate(id);
+          this.step = 'roll';
+          this.pending = { kind: 'rate' };
           break;
         case 'rateStep':
           this.rate = Math.max(1, Math.min(6, this.rate + fx.n));
+          this.addLog({ kind: 'rate', by: id, rate: this.rate });
           break;
         case 'freeBuild': {
           const c = mine.filter((i) => !this.built[i]).sort((a, b) => COMPANIES[b].build - COMPANIES[a].build)[0];
@@ -191,10 +225,9 @@ export class StockFeverHost implements GameHost {
     }
   }
 
-  private setRate(by: string): void {
-    const [d] = this.roll(by, 1, 'rate');
-    this.rate = d;
-    this.addLog({ kind: 'rate', by, rate: d, dice: [d] });
+  private waitRoll(pending: Pending): void {
+    this.step = 'roll';
+    this.pending = pending;
   }
 
   /** Resolves the square the current player is on. */
@@ -215,15 +248,21 @@ export class StockFeverHost implements GameHost {
           p.cash -= rent;
           this.players[o].cash += rent;
           this.addLog({ kind: 'rent', by: id, other: o, company: sq.c, amount: rent });
-          this.ctx.sound('coins');
         }
         break;
       }
-      case 'bank':
-        this.bankDividend(id, sq.b);
+      case 'bank': {
+        const funds = this.funds[sq.b][id] ?? 0;
+        if (funds) {
+          const amount = Math.round(funds * BANKS[sq.b].fund.div * this.foreignMul);
+          p.cash += amount;
+          this.addLog({ kind: 'fundDiv', by: id, bank: sq.b, amount });
+        }
         this.bankVisit = { b: sq.b, share: false, fund: false };
-        this.step = 'bank';
+        if (this.shares[sq.b].includes(id)) this.waitRoll({ kind: 'shareHit', bank: sq.b });
+        else this.step = 'bank';
         break;
+      }
       case 'build':
         if (ownedCompanies(this.owner, id).some((c) => !this.built[c])) this.step = 'build';
         break;
@@ -234,7 +273,8 @@ export class StockFeverHost implements GameHost {
         this.draw(id, 'inspection');
         break;
       case 'dividend':
-        this.swedishDividend(id);
+        if (ownedCompanies(this.owner, id).length) this.waitRoll({ kind: 'swGroup' });
+        else this.addLog({ kind: 'noSwDiv', by: id });
         break;
       case 'auction':
         if (ownedCompanies(this.owner, id).length) this.step = 'auctionPick';
@@ -243,10 +283,10 @@ export class StockFeverHost implements GameHost {
         this.step = 'pickDeck';
         break;
       case 'rate':
-        this.setRate(id);
+        this.waitRoll({ kind: 'rate' });
         break;
       case 'fund':
-        this.fundDay(id);
+        this.waitRoll({ kind: 'fund' });
         break;
       case 'news': {
         const earned = interest(p.bank, this.rate);
@@ -265,64 +305,74 @@ export class StockFeverHost implements GameHost {
     }
   }
 
-  private bankDividend(id: string, b: number): void {
+  private swValue(id: string, g: GroupId): number {
+    const mine = ownedCompanies(this.owner, id).filter((c) => COMPANIES[c].group === g);
+    return mine.reduce((s, c) => s + COMPANIES[c].div, 0) * this.dividendMul(g);
+  }
+
+  /** The current player rolls for whatever is pending. */
+  private resolveRoll(id: string): void {
+    const pd = this.pending!;
     const p = this.players[id];
-    const bank = BANKS[b];
-    const owned = this.shares[b].flatMap((o, n) => (o === id ? [n + 1] : []));
-    if (owned.length) {
-      const dice = this.roll(id, 2, 'shareDiv');
-      const hit = Math.max(0, ...owned.filter((n) => dice.includes(n)));
-      if (hit) {
-        const amountDice = this.roll(id, 2, 'shareAmount');
-        const amount = Math.round((amountDice[0] + amountDice[1]) * bank.shares[hit - 1].mult * this.foreignMul);
+    this.pending = null;
+    this.step = 'post';
+    switch (pd.kind) {
+      case 'shareHit': {
+        // One die: if it shows the number of a share I own in this bank, that share pays.
+        const [d] = this.roll(id, 1, 'shareHit');
+        if (this.shares[pd.bank][d - 1] === id) {
+          this.waitRoll({ kind: 'shareAmount', bank: pd.bank, share: d });
+          return;
+        }
+        this.addLog({ kind: 'noShareDiv', by: id, bank: pd.bank, dice: [d] });
+        this.step = 'bank';
+        return;
+      }
+      case 'shareAmount': {
+        const dice = this.roll(id, 2, 'shareAmount');
+        const amount = Math.round((dice[0] + dice[1]) * BANKS[pd.bank].shares[pd.share - 1].mult * this.foreignMul);
         p.cash += amount;
-        this.addLog({ kind: 'shareDiv', by: id, bank: b, share: hit, dice: [...dice, ...amountDice], amount });
-        this.ctx.sound('coins');
-      } else {
-        this.addLog({ kind: 'noShareDiv', by: id, bank: b, dice });
+        this.addLog({ kind: 'shareDiv', by: id, bank: pd.bank, share: pd.share, dice, amount });
+        this.step = 'bank';
+        return;
+      }
+      case 'swGroup': {
+        const dice = this.roll(id, 2, 'swGroup');
+        const groups = [...new Set(dice.map((d) => GROUPS[d - 1]))].filter((g) => this.swValue(id, g) > 0)
+          .sort((a, b) => this.swValue(id, b) - this.swValue(id, a));
+        if (groups[0]) this.waitRoll({ kind: 'swAmount', group: groups[0] });
+        else this.addLog({ kind: 'noSwDiv', by: id, dice });
+        return;
+      }
+      case 'swAmount': {
+        const dice = this.roll(id, 2, 'swAmount');
+        const amount = Math.round((dice[0] + dice[1]) * this.swValue(id, pd.group));
+        p.cash += amount;
+        this.addLog({ kind: 'swDiv', by: id, group: pd.group, dice, amount });
+        return;
+      }
+      case 'rate': {
+        const [d] = this.roll(id, 1, 'rate');
+        this.rate = d;
+        this.addLog({ kind: 'rate', by: id, rate: d, dice: [d] });
+        return;
+      }
+      case 'fund': {
+        const [d] = this.roll(id, 1, 'fund');
+        const b = d - 1;
+        let paid = false;
+        for (const pid of this.order) {
+          const n = this.funds[b][pid] ?? 0;
+          if (!n || !this.players[pid]) continue;
+          const amount = Math.round(n * BANKS[b].fund.div * this.foreignMul);
+          this.players[pid].cash += amount;
+          this.addLog({ kind: 'fundDay', by: pid, bank: b, amount, dice: [d] });
+          paid = true;
+        }
+        if (!paid) this.addLog({ kind: 'fundDay', by: id, bank: b, amount: 0, dice: [d] });
+        return;
       }
     }
-    const funds = this.funds[b][id] ?? 0;
-    if (funds) {
-      const amount = Math.round(funds * bank.fund.div * this.foreignMul);
-      p.cash += amount;
-      this.addLog({ kind: 'fundDiv', by: id, bank: b, amount });
-      this.ctx.sound('coins');
-    }
-  }
-
-  private swedishDividend(id: string): void {
-    const p = this.players[id];
-    const dice = this.roll(id, 2, 'swGroup');
-    const mine = ownedCompanies(this.owner, id);
-    const value = (g: GroupId) => mine.filter((c) => COMPANIES[c].group === g).reduce((s, c) => s + COMPANIES[c].div, 0) * this.dividendMul(g);
-    const groups = [...new Set(dice.map((d) => GROUPS[d - 1]))].filter((g) => value(g) > 0).sort((a, b) => value(b) - value(a));
-    const g = groups[0];
-    if (!g) {
-      this.addLog({ kind: 'noSwDiv', by: id, dice });
-      return;
-    }
-    const amountDice = this.roll(id, 2, 'swAmount');
-    const amount = Math.round((amountDice[0] + amountDice[1]) * value(g));
-    p.cash += amount;
-    this.addLog({ kind: 'swDiv', by: id, group: g, dice: [...dice, ...amountDice], amount });
-    this.ctx.sound('coins');
-  }
-
-  private fundDay(id: string): void {
-    const [d] = this.roll(id, 1, 'fund');
-    const b = d - 1;
-    let paid = false;
-    for (const pid of this.order) {
-      const n = this.funds[b][pid] ?? 0;
-      if (!n || !this.players[pid]) continue;
-      const amount = Math.round(n * BANKS[b].fund.div * this.foreignMul);
-      this.players[pid].cash += amount;
-      this.addLog({ kind: 'fundDay', by: pid, bank: b, amount, dice: [d] });
-      paid = true;
-    }
-    if (paid) this.ctx.sound('coins');
-    else this.addLog({ kind: 'fundDay', by: id, bank: b, amount: 0, dice: [d] });
   }
 
   // ---------- auction ----------
@@ -331,10 +381,30 @@ export class StockFeverHost implements GameHost {
     const at = this.order.indexOf(seller);
     const clockwise = [...this.order.slice(at + 1), ...this.order.slice(0, at + 1)];
     const bidders = clockwise.filter((id) => !bluffers.includes(id) && this.players[id]);
-    this.auction = { company, seller, bidders, at: 0, high: 0, leader: null, passes: {}, waiting: [...bidders], bluffers };
+    this.auction = { company, seller, bidders, at: 0, high: 0, leader: null, passes: {}, waiting: [...bidders], bluffers, deadline: 0, limit: 0 };
     this.step = 'auction';
     this.addLog({ kind: 'auction', by: seller, company });
     if (!bidders.length) this.endAuction();
+    else this.armBid();
+  }
+
+  /** Starts the clock for the bidder whose turn it is. Nobody has bid yet: twice the time. */
+  private armBid(): void {
+    clearTimeout(this.bidTimer);
+    const a = this.auction;
+    if (!a || this.step !== 'auction') return;
+    const ms = this.settings.bidSeconds * 1000 * (a.leader ? 1 : 2);
+    a.limit = ms;
+    a.deadline = this.ctx.now() + ms;
+    this.bidTimer = setTimeout(() => this.bidTimeout(), ms);
+  }
+
+  /** Running out of time counts as a pass. */
+  private bidTimeout(): void {
+    const a = this.auction;
+    if (this.step !== 'auction' || !a) return;
+    this.pass(a.bidders[a.at]);
+    this.ctx.update();
   }
 
   private advanceAuction(): void {
@@ -347,12 +417,14 @@ export class StockFeverHost implements GameHost {
       const next = (a.at + i) % a.bidders.length;
       if (a.waiting.includes(a.bidders[next])) {
         a.at = next;
-        return;
+        break;
       }
     }
+    this.armBid();
   }
 
   private endAuction(): void {
+    clearTimeout(this.bidTimer);
     const a = this.auction!;
     if (!a.leader) {
       this.addLog({ kind: 'auctionNone', by: a.seller, company: a.company });
@@ -374,11 +446,11 @@ export class StockFeverHost implements GameHost {
       this.owner[a.company] = a.leader;
       this.addLog({ kind: 'auctionWin', by: a.seller, other: a.leader!, company: a.company, amount: a.high });
     }
-    this.ctx.sound('coins');
     this.closeAuction();
   }
 
   private closeAuction(): void {
+    clearTimeout(this.bidTimer);
     this.auction = null;
     this.step = 'post';
   }
@@ -395,22 +467,26 @@ export class StockFeverHost implements GameHost {
     this.piles = { atm: [], inspection: [], news: [] };
     for (const d of DECKS) this.piles[d] = shuffle(CARDS[d].map((c) => c.id), this.random);
     this.rate = this.die();
+    this.gameId = `${this.ctx.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.mod = null;
     this.auction = null;
-    this.dice = null;
-    this.card = null;
     this.log = [];
+    this.notes = {};
     this.winners = [];
+    this.results = null;
     this.turn = 0;
     this.round = 1;
     this.beginTurn();
   }
 
   private beginTurn(): void {
+    clearTimeout(this.bidTimer);
     this.step = 'pre';
+    this.pending = null;
     this.sales = 0;
     this.bankVisit = null;
     this.auction = null;
+    this.snapshot();
   }
 
   private nextTurn(): void {
@@ -420,7 +496,6 @@ export class StockFeverHost implements GameHost {
       this.round++;
     }
     this.beginTurn();
-    this.ctx.sound('turn');
   }
 
   private hasWon(id: string): boolean {
@@ -430,6 +505,18 @@ export class StockFeverHost implements GameHost {
     return money >= this.settings.groupTarget && GROUPS.some((g) => ownsGroup(this.owner, id, g));
   }
 
+  private finish(winner: string): void {
+    this.winners = [winner];
+    this.phase = 'gameOver';
+    this.save = null;
+    clearTimeout(this.bidTimer);
+    this.results = Object.fromEntries(this.order.filter((id) => this.players[id]).map((id) => {
+      const c = capital(this.players[id]);
+      return [id, { capital: c, worth: c + assetValue(this, id) }];
+    }));
+    this.ctx.sound('win');
+  }
+
   /** May this player sell things right now? */
   private canManage(id: string): boolean {
     if (this.phase !== 'play') return false;
@@ -437,10 +524,83 @@ export class StockFeverHost implements GameHost {
     return id === this.current && this.step !== 'auction';
   }
 
+  /** Cars and insurance can be bought any time during my own turn, except in the middle of an auction. */
+  private canShop(id: string): boolean {
+    return this.phase === 'play' && id === this.current && this.step !== 'auction' && this.step !== 'auctionPay';
+  }
+
   private sold(id: string, amount: number): void {
     this.players[id].cash += amount;
     if (id === this.current) this.sales += amount;
-    this.ctx.sound('coins');
+  }
+
+  // ---------- save / load ----------
+
+  /** Taken at the start of every turn, so a loaded game always continues with a roll. */
+  private snapshot(): void {
+    if (this.phase !== 'play') return;
+    const seatOf = (id: string | null) => {
+      const i = id === null ? -1 : this.order.indexOf(id);
+      return i >= 0 ? i : null;
+    };
+    this.save = {
+      v: 1,
+      id: this.gameId,
+      savedAt: this.ctx.now(),
+      settings: { ...this.settings },
+      seats: this.order.map((id) => ({ name: this.player(id)?.name ?? '?', colorIdx: this.player(id)?.colorIdx ?? 0, p: { ...this.players[id] } })),
+      current: this.turn,
+      round: this.round,
+      rate: this.rate,
+      owner: this.owner.map(seatOf),
+      built: [...this.built],
+      shares: this.shares.map((l) => l.map(seatOf)),
+      funds: this.funds.map((f) => this.order.map((id) => f[id] ?? 0)),
+      mod: this.mod ? structuredClone(this.mod) : null,
+      piles: structuredClone(this.piles),
+      seq: this.seq,
+    };
+  }
+
+  private resume(): void {
+    const { seats, save: s } = this.claim!;
+    const ids = seats.map((x) => x.playerId);
+    const idOf = (seat: number | null) => (seat === null ? null : (ids[seat] ?? null));
+    this.gameId = s.id;
+    this.settings = { ...s.settings };
+    this.order = ids.filter((id): id is string => !!id);
+    this.players = {};
+    ids.forEach((id, i) => {
+      if (id) this.players[id] = { ...s.seats[i].p };
+    });
+    this.owner = s.owner.map(idOf);
+    this.built = s.built.map((b, i) => b && !!this.owner[i]);
+    this.shares = s.shares.map((l) => l.map(idOf));
+    this.funds = s.funds.map((l) => Object.fromEntries(l.flatMap((n, i) => (ids[i] && n ? [[ids[i], n]] : []))));
+    this.rate = s.rate;
+    this.round = s.round;
+    this.mod = s.mod;
+    this.piles = s.piles;
+    for (const d of DECKS) if (!this.piles[d].length) this.piles[d] = shuffle(CARDS[d].map((c) => c.id), this.random);
+    this.seq = s.seq;
+    // The player whose turn it was, or the next one who came back.
+    const n = seats.length;
+    const seat = Array.from({ length: n }, (_, k) => (s.current + k) % n).find((i) => ids[i])!;
+    this.log = [];
+    this.notes = {};
+    this.winners = [];
+    this.results = null;
+    this.claim = null;
+    this.phase = 'play';
+    // Anyone in the room without a seat joins as a new player.
+    for (const p of this.ctx.players()) {
+      if (this.players[p.id]) continue;
+      this.players[p.id] = newPlayer();
+      this.order.push(p.id);
+    }
+    this.turn = this.order.indexOf(ids[seat]!);
+    this.beginTurn();
+    this.ctx.sound('start');
   }
 
   // ---------- actions ----------
@@ -458,6 +618,7 @@ export class StockFeverHost implements GameHost {
         if (this.phase !== 'setup' || !vip || !s || typeof s !== 'object') { changed = false; break; }
         if (TARGET_OPTIONS.includes(s.target as number)) this.settings.target = s.target!;
         if (GROUP_TARGET_OPTIONS.includes(s.groupTarget as number)) this.settings.groupTarget = s.groupTarget!;
+        if (BID_SECONDS_OPTIONS.includes(s.bidSeconds as number)) this.settings.bidSeconds = s.bidSeconds!;
         break;
       }
       case 'BEGIN':
@@ -466,25 +627,51 @@ export class StockFeverHost implements GameHost {
         this.start();
         this.ctx.sound('start');
         break;
+      case 'LOAD': {
+        // Anyone holding the save may load it: after a TV restart the VIP may be someone else.
+        const save = this.phase === 'setup' ? parseSave(action.save) : null;
+        if (!save) { changed = false; break; }
+        this.claim = { seats: save.seats.map((x) => ({ name: x.name, colorIdx: x.colorIdx, playerId: null })), save };
+        this.phase = 'claim';
+        break;
+      }
+      case 'CLAIM_SEAT': {
+        const seats = this.claim?.seats;
+        const pick = seats?.[action.seat];
+        if (this.phase !== 'claim' || !isInt(action.seat) || !pick || (pick.playerId && pick.playerId !== playerId)) { changed = false; break; }
+        for (const s of seats!) if (s.playerId === playerId) s.playerId = null;
+        pick.playerId = playerId;
+        if (seats!.every((s) => s.playerId)) this.resume();
+        break;
+      }
+      case 'RESUME':
+        if (this.phase !== 'claim' || !vip || this.claim!.seats.filter((s) => s.playerId).length < MIN_PLAYERS) { changed = false; break; }
+        this.resume();
+        break;
+      case 'CANCEL_LOAD':
+        if (this.phase !== 'claim' || !vip) { changed = false; break; }
+        this.claim = null;
+        this.phase = 'setup';
+        break;
       case 'ROLL': {
-        if (!mine || this.step !== 'pre') { changed = false; break; }
+        if (!mine) { changed = false; break; }
+        if (this.step === 'roll' && this.pending) {
+          this.resolveRoll(playerId);
+          break;
+        }
+        if (this.step !== 'pre') { changed = false; break; }
         const count = p.car === 'sport' ? (action.dice === 1 ? 1 : 2) : p.car === 'scrap' ? 2 : 1;
         const values = this.roll(playerId, count, 'move');
-        const steps = values.reduce((a, b) => a + b, 0);
-        p.pos = moveTarget(p.pos, steps);
-        this.card = null;
-        this.addLog({ kind: 'roll', by: playerId, dice: values });
-        this.ctx.sound('dice');
+        p.pos = moveTarget(p.pos, values.reduce((a, b) => a + b, 0));
         this.land(playerId);
         break;
       }
       case 'BUY_CAR': {
         const car = CARS[action.car];
-        if (!mine || this.step !== 'pre' || !car || p.car || p.cash < car.price) { changed = false; break; }
+        if (!this.canShop(playerId) || !car || p.car || p.cash < car.price) { changed = false; break; }
         p.cash -= car.price;
         p.car = action.car;
         this.addLog({ kind: 'car', by: playerId, car: action.car, amount: car.price });
-        this.ctx.sound('build');
         break;
       }
       case 'SELL_CAR':
@@ -494,39 +681,34 @@ export class StockFeverHost implements GameHost {
         p.car = null;
         break;
       case 'INSURE':
-        if (!mine || this.step !== 'pre' || p.insured || p.cash < INSURANCE) { changed = false; break; }
+        if (!this.canShop(playerId) || p.insured || p.cash < INSURANCE) { changed = false; break; }
         p.cash -= INSURANCE;
         p.insured = true;
         this.addLog({ kind: 'insurance', by: playerId, amount: INSURANCE });
-        this.ctx.sound('select');
         break;
       case 'LOAN':
         if (!this.canManage(playerId) || p.loans >= MAX_LOANS || this.mod?.mod.noLoans) { changed = false; break; }
         p.loans++;
         p.cash += LOAN_SIZE;
         this.addLog({ kind: 'loan', by: playerId, amount: LOAN_SIZE });
-        this.ctx.sound('coins');
         break;
       case 'REPAY':
         if (!mine || this.step !== 'atm' || p.loans <= 0 || p.cash < LOAN_SIZE) { changed = false; break; }
         p.loans--;
         p.cash -= LOAN_SIZE;
         this.addLog({ kind: 'repay', by: playerId, amount: LOAN_SIZE });
-        this.ctx.sound('select');
         break;
       case 'DEPOSIT':
         if (!mine || this.step !== 'atm' || p.loans > 0 || p.cash < DEPOSIT_STEP || p.bank + DEPOSIT_STEP > MAX_DEPOSIT) { changed = false; break; }
         p.cash -= DEPOSIT_STEP;
         p.bank += DEPOSIT_STEP;
         this.addLog({ kind: 'deposit', by: playerId, amount: DEPOSIT_STEP });
-        this.ctx.sound('coins');
         break;
       case 'WITHDRAW':
         if (!mine || this.step !== 'atm' || p.bank < DEPOSIT_STEP) { changed = false; break; }
         p.bank -= DEPOSIT_STEP;
         p.cash += DEPOSIT_STEP;
         this.addLog({ kind: 'withdraw', by: playerId, amount: DEPOSIT_STEP });
-        this.ctx.sound('coins');
         break;
       case 'BUY_COMPANY': {
         const sq = p && square(p.pos);
@@ -534,7 +716,6 @@ export class StockFeverHost implements GameHost {
         p.cash -= COMPANIES[sq.c].price;
         this.owner[sq.c] = playerId;
         this.addLog({ kind: 'buy', by: playerId, company: sq.c, amount: COMPANIES[sq.c].price });
-        this.ctx.sound('build');
         this.step = 'post';
         break;
       }
@@ -548,7 +729,6 @@ export class StockFeverHost implements GameHost {
         this.shares[v.b][n - 1] = playerId;
         v.share = true;
         this.addLog({ kind: 'buyShare', by: playerId, bank: v.b, share: n, amount: price });
-        this.ctx.sound('coins');
         break;
       }
       case 'BUY_FUND': {
@@ -561,7 +741,6 @@ export class StockFeverHost implements GameHost {
         this.funds[v.b][playerId] = (this.funds[v.b][playerId] ?? 0) + 1;
         v.fund = true;
         this.addLog({ kind: 'buyFund', by: playerId, bank: v.b, amount: price });
-        this.ctx.sound('coins');
         break;
       }
       case 'BUILD': {
@@ -570,7 +749,6 @@ export class StockFeverHost implements GameHost {
         p.cash -= COMPANIES[c].build;
         this.built[c] = true;
         this.addLog({ kind: 'build', by: playerId, company: c, amount: COMPANIES[c].build });
-        this.ctx.sound('build');
         break;
       }
       case 'PICK_DECK':
@@ -581,7 +759,6 @@ export class StockFeverHost implements GameHost {
         const c = action.company;
         if (!mine || this.step !== 'auctionPick' || !isInt(c) || !auctionable(this.owner, playerId).includes(c)) { changed = false; break; }
         this.startAuction(c, playerId);
-        this.ctx.sound('select');
         break;
       }
       case 'BID': {
@@ -591,7 +768,6 @@ export class StockFeverHost implements GameHost {
         a.high = amount;
         a.leader = playerId;
         a.waiting = a.bidders.filter((id) => id !== playerId && (a.passes[id] ?? 0) < PASSES_OUT);
-        this.ctx.sound('select');
         this.advanceAuction();
         break;
       }
@@ -664,9 +840,7 @@ export class StockFeverHost implements GameHost {
           p.cash = 0;
         }
         if (this.hasWon(playerId)) {
-          this.winners = [playerId];
-          this.phase = 'gameOver';
-          this.ctx.sound('win');
+          this.finish(playerId);
           break;
         }
         this.nextTurn();
@@ -687,9 +861,9 @@ export class StockFeverHost implements GameHost {
         this.order = [];
         this.players = {};
         this.winners = [];
+        this.results = null;
         this.log = [];
-        this.dice = null;
-        this.card = null;
+        this.notes = {};
         break;
       default:
         changed = false;
@@ -708,17 +882,21 @@ export class StockFeverHost implements GameHost {
     const a = this.auction!;
     this.players[id].cash -= BLUFF_FINE;
     this.addLog({ kind: 'bluff', by: id, company: a.company, amount: BLUFF_FINE });
-    this.ctx.sound('threat');
     this.startAuction(a.company, a.seller, [...a.bluffers, id]);
   }
 
   onPlayersChanged(): void {
-    if (this.phase !== 'play') return;
     const ids = this.ctx.players().map((p) => p.id);
+    if (this.phase === 'claim') {
+      for (const s of this.claim!.seats) if (s.playerId && !ids.includes(s.playerId)) s.playerId = null;
+      return;
+    }
+    if (this.phase !== 'play') return;
     const cur = this.order[this.turn];
     for (const id of Object.keys(this.players)) {
       if (ids.includes(id)) continue;
       delete this.players[id];
+      delete this.notes[id];
       this.owner = this.owner.map((o, i) => {
         if (o !== id) return o;
         this.built[i] = false;

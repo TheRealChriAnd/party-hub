@@ -1,5 +1,5 @@
 import type { Dictionary } from '../../core/i18n';
-import type { CarKind, Deck, GroupId, LogEntry, Square, Step } from './rules';
+import type { CarKind, Deck, GroupId, LogEntry, RollKind, Square, Step } from './rules';
 import { square } from './rules';
 import { BANKS, COMPANIES } from './rules';
 
@@ -12,7 +12,7 @@ export function squareName(t: Texts, sq: number): string {
 type Cards = Record<string, { title: string; body: string }>;
 
 const enCards: Cards = {
-  atmError: { title: 'Machine error', body: 'The cash machine pays out too much. Keep 50 000.' },
+  atmError: { title: 'Machine error', body: 'The ATM pays out too much. Keep 50 000.' },
   atmBonus: { title: 'Loyal saver', body: 'The bank pays a bonus of 10 % of your savings.' },
   atmGift: { title: 'Welcome gift', body: 'The bank celebrates its new branch. Get 20 000.' },
   atmCancel: { title: 'Lucky mistake', body: 'The bank loses one of your loan papers. One loan is cancelled.' },
@@ -107,10 +107,10 @@ const en = {
   money,
   groups: { service: 'Services', property: 'Property', forest: 'Forestry', pharma: 'Pharma', electronics: 'Electronics', finance: 'Finance' } satisfies Record<GroupId, string>,
   bank: (b: number) => `${BANKS[b].name} Bank`,
-  decks: { atm: 'Cash machine', inspection: 'Bank inspection', news: 'Market news' } satisfies Record<Deck, string>,
+  decks: { atm: 'ATM', inspection: 'Bank inspection', news: 'Market news' } satisfies Record<Deck, string>,
   cars: { scrap: 'Old banger', sport: 'Sports car' } satisfies Record<CarKind, string>,
   squares: {
-    news: 'Market news', atm: 'Cash machine', build: 'Build', inspection: 'Bank inspection', dividend: 'Swedish dividend',
+    news: 'Market news', atm: 'ATM', build: 'Build', inspection: 'Bank inspection', dividend: 'Swedish dividend',
     auction: 'Forced auction', anyCard: 'Any card', rate: 'New rate', fund: 'Fund day', company: '', bank: '',
   } satisfies Record<Square['kind'], string>,
   cards: enCards,
@@ -149,14 +149,14 @@ const en = {
   funds: 'Funds',
   share: (n: number) => `Share ${n}`,
   fundsLeft: (n: number) => `${n} left`,
-  shop: 'Before you roll',
+  shop: 'Car & insurance',
   buyCar: (car: string, price: string) => `${car} · ${price}`,
   carHint: { scrap: 'Always 2 dice. Resale 10 000.', sport: 'Choose 1 or 2 dice. Resale 50 000.' } satisfies Record<CarKind, string>,
   sellCar: (resale: string) => `Sell car · ${resale}`,
   insure: (price: string) => `Insurance · ${price}`,
   insureHint: 'Protects you from the nasty cards for the whole game.',
   loan: (n: string) => `Take a loan · ${n}`,
-  loanHint: (left: number) => `${left} of 3 loans left. Repay at a cash machine.`,
+  loanHint: (left: number) => `${left} of 3 loans left. Repay at an ATM.`,
   noLoans: 'Credit crunch – no new loans',
   repay: (n: string) => `Repay a loan · ${n}`,
   deposit: (n: string) => `Deposit ${n}`,
@@ -196,7 +196,7 @@ const en = {
   log: {
     roll: (n: string, d: number[]) => `${n} rolled ${d.join(' + ')}`,
     buy: (n: string, c: string, a: string) => `${n} bought ${c} for ${a}`,
-    rent: (n: string, o: string, a: string) => `${n} paid ${a} rent to ${o}`,
+    rent: (n: string, o: string, a: string, c: string) => `${n} pays ${a} in rent to ${o} for visiting ${c}`,
     shareDiv: (n: string, b: string, s: number, a: string) => `${n}: share ${s} in ${b} paid ${a}`,
     noShareDiv: (n: string, b: string) => `${n}: no share dividend in ${b}`,
     fundDiv: (n: string, b: string, a: string) => `${n}: funds in ${b} paid ${a}`,
@@ -229,6 +229,11 @@ const en = {
     auctionNone: (n: string, c: string) => `No bids – ${n} keeps ${c}`,
     bluff: (n: string, a: string) => `${n} was bluffing! Fine ${a}`,
     writeOff: (n: string, a: string) => `${n} is broke – ${a} written off`,
+    cardCash: (n: string, a: string, plus: boolean) => (plus ? `${n} gets ${a}` : `${n} pays ${a}`),
+    cardPay: (n: string, o: string, a: string) => `${n} pays ${a} to ${o}`,
+    cardAll: (a: string, plus: boolean) => (plus ? `Everyone gets ${a}` : `Everyone pays ${a}`),
+    cardSavings: (n: string, a: string, plus: boolean) => (plus ? `${n} gets ${a} from the savings` : `${n} loses ${a} of the savings`),
+    rateBy: (n: string, r: number) => `${n}: the interest rate is now ${r} %`,
   },
   winnerIs: (name: string) => `${name} is the tycoon!`,
   vipPlayAgain: (name: string) => `${name} can start a new game.`,
@@ -237,7 +242,7 @@ const en = {
   place: (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'} place`,
   activeNews: 'In effect',
   status: {
-    pre: 'is about to roll', buy: 'is thinking about buying', bank: 'is at the bank', build: 'is building', atm: 'is at the cash machine',
+    pre: 'is about to roll', buy: 'is thinking about buying', bank: 'is at the bank', build: 'is building', atm: 'is at the ATM', roll: 'has to roll the dice',
     pickDeck: 'is choosing a pile', auctionPick: 'is choosing a company to auction', auction: 'is holding an auction',
     auctionPay: 'is waiting for payment', post: 'is finishing the turn',
   } satisfies Record<Step, string>,
@@ -249,6 +254,47 @@ const en = {
   ofTarget: (n: string) => `of ${n}`,
   taken: 'Sold',
   fundsOwned: (n: number): string => (n === 1 ? '1 fund' : `${n} funds`),
+  rollFor: {
+    move: 'Move', shareHit: 'Share dividend', shareAmount: 'Dividend amount', swGroup: 'Swedish dividend',
+    swAmount: 'Dividend amount', rate: 'New interest rate', fund: 'Fund day',
+  } satisfies Record<RollKind, string>,
+  rollHint: {
+    shareHit: (b: string) => `You own shares in ${b}. Roll one die – if it matches one of your shares, it pays.`,
+    shareAmount: (n: number) => `Share ${n} hit! Roll two dice: the sum times the share’s multiplier.`,
+    swGroup: 'Roll two dice to see which group pays a dividend.',
+    swAmount: (g: string) => `${g} pays! Roll two dice for the amount.`,
+    rate: 'Roll one die for the new interest rate.',
+    fund: 'Roll one die to see which bank pays its funds.',
+  },
+  rollDice: (n: number): string => (n === 1 ? 'Roll the die' : 'Roll the dice'),
+  rateTo: (r: number) => `→ ${r} %`,
+  bankName: 'Bank',
+  everyone: 'Everyone',
+  fullStreet: 'Full street – double rent',
+  bidSecondsLabel: 'Time per bid',
+  seconds: (n: number) => `${n} s`,
+  bidTimeHint: 'Running out of time counts as a pass.',
+  privateHint: 'Only you can see your money.',
+  savedGame: 'Saved game',
+  savedInfo: (round: number, when: string) => `Round ${round} · ${when}`,
+  resume: 'Resume',
+  deleteSave: 'Delete',
+  downloadSave: 'Download',
+  shareSave: 'Share',
+  openSaveFile: 'Open save file',
+  badSaveFile: 'That file is not a Stock Fever save this version can load.',
+  saveBackup: 'Save backup',
+  saveBackupHelp: 'Download the game as of the start of this turn. Open the file on any phone to continue later.',
+  cancel: 'Cancel',
+  claimTitle: 'Which one were you?',
+  claimHelp: 'Tap your name from the saved game.',
+  claimTaken: 'taken',
+  claimWaiting: (n: number) => `Waiting for ${n} more…`,
+  claimContinue: 'Continue without the rest',
+  claimCancel: 'Back to setup',
+  claimTv: 'Loading a saved game – pick your seat on your phone',
+  results: 'Capital',
+  worth: (n: string) => `Worth ${n}`,
 };
 
 const sv: typeof en = {
@@ -297,7 +343,7 @@ const sv: typeof en = {
   funds: 'Fonder',
   share: (n) => `Aktie ${n}`,
   fundsLeft: (n) => `${n} kvar`,
-  shop: 'Innan du slår',
+  shop: 'Bil & försäkring',
   buyCar: (car, price) => `${car} · ${price}`,
   carHint: { scrap: 'Alltid 2 tärningar. Säljs för 10 000.', sport: 'Välj 1 eller 2 tärningar. Säljs för 50 000.' },
   sellCar: (resale) => `Sälj bilen · ${resale}`,
@@ -343,7 +389,7 @@ const sv: typeof en = {
   log: {
     roll: (n, d) => `${n} slog ${d.join(' + ')}`,
     buy: (n, c, a) => `${n} köpte ${c} för ${a}`,
-    rent: (n, o, a) => `${n} betalade ${a} i hyra till ${o}`,
+    rent: (n, o, a, c) => `${n} betalar ${a} i hyra till ${o} för besöket på ${c}`,
     shareDiv: (n, b, s, a) => `${n}: aktie ${s} i ${b} gav ${a}`,
     noShareDiv: (n, b) => `${n}: ingen aktieutdelning i ${b}`,
     fundDiv: (n, b, a) => `${n}: fonderna i ${b} gav ${a}`,
@@ -376,6 +422,11 @@ const sv: typeof en = {
     auctionNone: (n, c) => `Inga bud – ${n} behåller ${c}`,
     bluff: (n, a) => `${n} bluffade! Böter ${a}`,
     writeOff: (n, a) => `${n} är pank – ${a} avskrivs`,
+    cardCash: (n, a, plus) => (plus ? `${n} får ${a}` : `${n} betalar ${a}`),
+    cardPay: (n, o, a) => `${n} betalar ${a} till ${o}`,
+    cardAll: (a, plus) => (plus ? `Alla får ${a}` : `Alla betalar ${a}`),
+    cardSavings: (n, a, plus) => (plus ? `${n} får ${a} från sparandet` : `${n} förlorar ${a} av sparandet`),
+    rateBy: (n, r) => `${n}: räntan är nu ${r} %`,
   },
   winnerIs: (name) => `${name} är börskungen!`,
   vipPlayAgain: (name) => `${name} kan starta ett nytt spel.`,
@@ -384,7 +435,7 @@ const sv: typeof en = {
   place: (n) => `${n}:${n === 1 || n === 2 ? 'a' : 'e'} plats`,
   activeNews: 'Gäller nu',
   status: {
-    pre: 'ska slå', buy: 'funderar på att köpa', bank: 'är på banken', build: 'bygger', atm: 'är vid bankomaten',
+    pre: 'ska slå', buy: 'funderar på att köpa', bank: 'är på banken', build: 'bygger', atm: 'är vid bankomaten', roll: 'ska slå tärningen',
     pickDeck: 'väljer en hög', auctionPick: 'väljer ett företag att auktionera ut', auction: 'håller auktion',
     auctionPay: 'väntar på betalning', post: 'avslutar sin tur',
   },
@@ -396,6 +447,47 @@ const sv: typeof en = {
   ofTarget: (n) => `av ${n}`,
   taken: 'Såld',
   fundsOwned: (n) => (n === 1 ? '1 fond' : `${n} fonder`),
+  rollFor: {
+    move: 'Flytta', shareHit: 'Aktieutdelning', shareAmount: 'Utdelningens storlek', swGroup: 'Svensk utdelning',
+    swAmount: 'Utdelningens storlek', rate: 'Ny ränta', fund: 'Fondutdelning',
+  },
+  rollHint: {
+    shareHit: (b) => `Du äger aktier i ${b}. Slå en tärning – visar den en av dina aktier ger den utdelning.`,
+    shareAmount: (n) => `Aktie ${n} träffad! Slå två tärningar: summan gånger aktiens multipel.`,
+    swGroup: 'Slå två tärningar för att se vilken koncern som ger utdelning.',
+    swAmount: (g) => `${g} ger utdelning! Slå två tärningar för beloppet.`,
+    rate: 'Slå en tärning för den nya räntan.',
+    fund: 'Slå en tärning för att se vilken bank som delar ut på fonderna.',
+  },
+  rollDice: (n) => (n === 1 ? 'Slå tärningen' : 'Slå tärningarna'),
+  rateTo: (r) => `→ ${r} %`,
+  bankName: 'Banken',
+  everyone: 'Alla',
+  fullStreet: 'Hel koncern – dubbel hyra',
+  bidSecondsLabel: 'Tid per bud',
+  seconds: (n) => `${n} s`,
+  bidTimeHint: 'Tar tiden slut räknas det som pass.',
+  privateHint: 'Bara du ser dina pengar.',
+  savedGame: 'Sparat spel',
+  savedInfo: (round, when) => `Runda ${round} · ${when}`,
+  resume: 'Fortsätt',
+  deleteSave: 'Radera',
+  downloadSave: 'Ladda ner',
+  shareSave: 'Dela',
+  openSaveFile: 'Öppna sparfil',
+  badSaveFile: 'Filen är inte ett Aktiefeber-sparat spel som den här versionen kan läsa.',
+  saveBackup: 'Säkerhetskopia',
+  saveBackupHelp: 'Ladda ner spelet som det var i början av den här turen. Öppna filen på valfri telefon för att fortsätta senare.',
+  cancel: 'Avbryt',
+  claimTitle: 'Vem var du?',
+  claimHelp: 'Tryck på ditt namn från det sparade spelet.',
+  claimTaken: 'tagen',
+  claimWaiting: (n) => `Väntar på ${n} till…`,
+  claimContinue: 'Fortsätt utan resten',
+  claimCancel: 'Tillbaka till inställningar',
+  claimTv: 'Ett sparat spel laddas – välj din plats på telefonen',
+  results: 'Kapital',
+  worth: (n) => `Förmögenhet ${n}`,
 };
 
 export const STRINGS: Dictionary<typeof en> = { en, sv };
@@ -412,7 +504,7 @@ export function logText(t: Texts, e: LogEntry, name: (id: string | undefined) =>
   switch (e.kind) {
     case 'roll': return L.roll(n, e.dice ?? []);
     case 'buy': return L.buy(n, c, a);
-    case 'rent': return L.rent(n, name(e.other), a);
+    case 'rent': return L.rent(n, name(e.other), a, c);
     case 'shareDiv': return L.shareDiv(n, b, e.share ?? 0, a);
     case 'noShareDiv': return L.noShareDiv(n, b);
     case 'fundDiv': return L.fundDiv(n, b, a);
@@ -432,7 +524,7 @@ export function logText(t: Texts, e: LogEntry, name: (id: string | undefined) =>
     case 'sellFund': return L.sellFund(n, b);
     case 'swDiv': return L.swDiv(n, e.group ? t.groups[e.group] : '', a);
     case 'noSwDiv': return L.noSwDiv(n);
-    case 'rate': return L.rate((e.rate ?? 1) * 10);
+    case 'rate': return e.dice ? L.rate((e.rate ?? 1) * 10) : L.rateBy(n, (e.rate ?? 1) * 10);
     case 'fundDay': return e.amount ? L.fundDay(n, b, a) : L.fundDayNone(b);
     case 'interestIn': return L.interestIn(n, a);
     case 'interestOut': return L.interestOut(n, a);
@@ -444,13 +536,19 @@ export function logText(t: Texts, e: LogEntry, name: (id: string | undefined) =>
     case 'auctionNone': return L.auctionNone(n, c);
     case 'bluff': return L.bluff(n, a);
     case 'writeOff': return L.writeOff(n, a);
+    case 'cardCash': return L.cardCash(n, t.money(Math.abs(e.amount ?? 0)), (e.amount ?? 0) >= 0);
+    case 'cardPay': return L.cardPay(n, name(e.other), a);
+    case 'cardAll': return L.cardAll(t.money(Math.abs(e.amount ?? 0)), (e.amount ?? 0) >= 0);
+    case 'cardSavings': return L.cardSavings(n, t.money(Math.abs(e.amount ?? 0)), (e.amount ?? 0) >= 0);
   }
 }
 
 /** Is this log entry good or bad for the player it is about? */
 export function logTone(e: LogEntry): 'good' | 'bad' | 'neutral' {
   switch (e.kind) {
-    case 'shareDiv': case 'fundDiv': case 'swDiv': case 'interestIn': case 'insured': return 'good';
+    case 'shareDiv': case 'fundDiv': case 'swDiv': case 'interestIn': case 'insured': case 'cardAll': return 'good';
+    case 'cardCash': case 'cardSavings': return (e.amount ?? 0) >= 0 ? 'good' : 'bad';
+    case 'cardPay': return 'bad';
     case 'fundDay': return e.amount ? 'good' : 'neutral';
     case 'rent': case 'interestOut': case 'bluff': case 'writeOff': return 'bad';
     default: return 'neutral';

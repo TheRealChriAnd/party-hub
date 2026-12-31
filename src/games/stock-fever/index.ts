@@ -13,7 +13,7 @@ const stockFever: GameModule = {
   icon: TrendingUp,
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
-  showJoinInfo: (state: WsPublicState) => state.phase === 'setup',
+  showJoinInfo: (state: WsPublicState) => state.phase === 'setup' || state.phase === 'claim',
   loadHost: async () => {
     const { createHost } = await import('./host');
     return (ctx) => createHost(ctx);

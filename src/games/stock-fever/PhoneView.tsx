@@ -1,19 +1,27 @@
-import { useEffect, type ReactNode } from 'react';
-import { CarFront, Check, Dices, FastForward, Gavel, Hammer, Hourglass, House, Landmark, Medal, Play, RotateCcw, ShieldCheck, Trophy } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  CarFront, Check, Dices, Download, FastForward, FolderOpen, Gavel, Hammer, History, Hourglass, House, Landmark, Lock, Medal, Play, RotateCcw, Share2,
+  ShieldCheck, Timer, Trash2, Trophy,
+} from 'lucide-react';
+import { playerColor } from '../../core/colors';
 import { useT } from '../../core/i18n';
+import { canShareFiles, downloadJson, readJsonFile, saveFileName, shareJson } from '../../core/saveFile';
 import { playSound } from '../../core/sound';
-import { PlayerChip } from '../../core/ui';
+import { PlayerChip, useNow } from '../../core/ui';
 import type { PhoneGameProps } from '../types';
 import { DECK_LOOK, Die, Flag, GROUP_LOOK } from './look';
 import {
-  BANKS, BID_STEP, CARS, COMPANIES, DECKS, DEPOSIT_STEP, FUNDS_PER_BANK, GROUP_TARGET_OPTIONS, INSURANCE, LOAN_SIZE, MAX_DEPOSIT, MAX_LOANS,
-  MIN_PLAYERS, PASSES_OUT, TARGET_OPTIONS, assetValue, auctionable, capital, netWorth, ownedCompanies, rentFor, square,
-  type CarKind, type PlayerState, type Settings, type WsAction, type WsPublicState,
+  BANKS, BID_SECONDS_OPTIONS, BID_STEP, CARS, COMPANIES, DECKS, DEPOSIT_STEP, FUNDS_PER_BANK, GROUP_TARGET_OPTIONS, INSURANCE, LOAN_SIZE, MAX_DEPOSIT,
+  MAX_LOANS, MIN_PLAYERS, PASSES_OUT, TARGET_OPTIONS, assetValue, auctionable, capital, ownedCompanies, rentFor, rollCount, square,
+  type CarKind, type HostPlayer, type LogEntry, type Settings, type SfSave, type WsAction, type WsPrivateState, type WsPublicState,
 } from './rules';
+import { SAVE_KEY, parseSave } from './save';
 import { STRINGS, logText, logTone, squareName, type Texts } from './strings';
 
 type Act = (a: WsAction) => void;
 type Lookup = (id: string | null | undefined) => PhoneGameProps['me'] | undefined;
+/** My public piece plus my private wallet. */
+type Me = HostPlayer;
 
 const BID_STEPS = [BID_STEP, 10_000, 25_000, 50_000, 100_000];
 
@@ -84,36 +92,203 @@ function RowButton({ onClick, disabled, children, detail, tone = 'secondary' }: 
   );
 }
 
-function SetupView({ state, isVip, vipName, players, act }: { state: WsPublicState; isVip: boolean; vipName: string; players: number; act: Act }) {
+function readSave(): SfSave | null {
+  try {
+    return parseSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'));
+  } catch {
+    return null;
+  }
+}
+
+const fileName = (save: SfSave) => saveFileName('stock-fever', save.seats.map((s) => s.name), save.round, save.savedAt);
+
+function SaveFileButtons({ save }: { save: SfSave }) {
+  const t = useT(STRINGS);
+  const [share] = useState(canShareFiles);
+  return (
+    <div className="flex gap-2">
+      <button className="btn btn-secondary flex-1 py-3" onClick={() => downloadJson(fileName(save), save)}>
+        <Download className="size-4" /> {t.downloadSave}
+      </button>
+      {share && (
+        <button className="btn btn-secondary flex-1 py-3" onClick={() => void shareJson(fileName(save), save)}>
+          <Share2 className="size-4" /> {t.shareSave}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Lets the VIP keep a copy of the game outside the browser (backup, or to continue on another phone). */
+function SaveBackup({ save }: { save: SfSave }) {
+  const t = useT(STRINGS);
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button className="btn mx-auto px-3 py-2 text-sm text-white/45" onClick={() => setOpen(true)}>
+        <Download className="size-4" /> {t.saveBackup}
+      </button>
+    );
+  }
+  return (
+    <Section title={t.saveBackup}>
+      <div className="text-sm text-white/50">{t.saveBackupHelp}</div>
+      <SaveFileButtons save={save} />
+      <button className="btn py-2 text-sm text-white/45" onClick={() => setOpen(false)}>{t.cancel}</button>
+    </Section>
+  );
+}
+
+function SavedGame({ lang, act }: { lang: string; act: Act }) {
+  const t = useT(STRINGS);
+  const [save, setSave] = useState(readSave);
+  const [bad, setBad] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const open = async (file: File | undefined) => {
+    if (!file) return;
+    const loaded = await readJsonFile(file, parseSave);
+    setBad(!loaded);
+    if (!loaded) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(loaded));
+    } catch {
+      // Still usable for this session.
+    }
+    setSave(loaded);
+  };
+
+  const when = save && new Date(save.savedAt).toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <Section title={t.savedGame}>
+      {save && (
+        <>
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+            {save.seats.map((s, i) => (
+              <span key={i} className="inline-flex items-center gap-1.5 text-sm">
+                <span className="size-2.5 rounded-full" style={{ backgroundColor: playerColor(s.colorIdx) }} />
+                {s.name}
+              </span>
+            ))}
+          </div>
+          <div className="text-sm text-white/50">{t.savedInfo(save.round, when!)}</div>
+          <div className="flex gap-2">
+            <button
+              className="btn btn-secondary px-4 py-3"
+              onClick={() => {
+                localStorage.removeItem(SAVE_KEY);
+                setSave(null);
+              }}
+            >
+              <Trash2 className="size-4" /> {t.deleteSave}
+            </button>
+            <button className="btn btn-primary flex-1 py-3" onClick={() => act({ type: 'LOAD', save })}>
+              <History className="size-4" /> {t.resume}
+            </button>
+          </div>
+          <SaveFileButtons save={save} />
+        </>
+      )}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        data-testid="save-file"
+        onChange={(e) => {
+          void open(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <button className={`btn py-3 ${save ? 'text-sm text-white/60' : 'btn-secondary'}`} onClick={() => fileInput.current?.click()}>
+        <FolderOpen className="size-4" /> {t.openSaveFile}
+      </button>
+      {bad && <div className="animate-enter text-center text-sm text-rose-300">{t.badSaveFile}</div>}
+    </Section>
+  );
+}
+
+function ClaimView({ state, me, act }: { state: WsPublicState; me: PhoneGameProps['me']; act: Act }) {
+  const t = useT(STRINGS);
+  const seats = state.claim ?? [];
+  const claimed = seats.filter((s) => s.playerId).length;
+  const open = seats.length - claimed;
+  return (
+    <div className="animate-enter flex flex-1 flex-col gap-4">
+      <div className="flex flex-col items-center gap-1 pt-2 text-center">
+        <History className="size-9 text-accent" strokeWidth={1.5} />
+        <div className="text-2xl font-semibold tracking-tight">{t.claimTitle}</div>
+        <div className="text-sm text-white/50">{t.claimHelp}</div>
+      </div>
+      <div className="flex flex-col gap-2">
+        {seats.map((s, i) => {
+          const mine = s.playerId === me.id;
+          const color = playerColor(s.colorIdx);
+          return (
+            <button
+              key={i}
+              disabled={!!s.playerId && !mine}
+              onClick={() => act({ type: 'CLAIM_SEAT', seat: i })}
+              aria-pressed={mine}
+              className="card btn flex items-center justify-start gap-3 p-4 text-left transition-all duration-300"
+              style={mine ? { borderColor: color, boxShadow: `0 0 1.5rem ${color}40` } : undefined}
+            >
+              <span className="size-5 rounded-full" style={{ backgroundColor: color }} />
+              <span className="flex-1 text-lg font-medium">{s.name}</span>
+              <span className="text-sm text-white/45">{mine ? <Check className="size-5 text-accent" /> : s.playerId ? t.claimTaken : ''}</span>
+            </button>
+          );
+        })}
+      </div>
+      {open > 0 && <div className="animate-breathe text-center text-white/55">{t.claimWaiting(open)}</div>}
+      {me.isVip && (
+        <div className="mt-auto flex flex-col gap-2">
+          {open > 0 && <button className="btn btn-primary py-3" disabled={claimed < 2} onClick={() => act({ type: 'RESUME' })}>{t.claimContinue}</button>}
+          <button className="btn btn-secondary py-3" onClick={() => act({ type: 'CANCEL_LOAD' })}>{t.claimCancel}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SetupView({ state, isVip, vipName, players, lang, act }: { state: WsPublicState; isVip: boolean; vipName: string; players: number; lang: string; act: Act }) {
   const t = useT(STRINGS);
   const s = state.settings;
   const set = (settings: Partial<Settings>) => act({ type: 'SET_SETTINGS', settings });
   if (!isVip) {
     return (
-      <Big>
-        <IconBadge gold><Hourglass className="size-8" strokeWidth={1.75} /></IconBadge>
-        <div className="max-w-xs text-white/60">{t.howWin(t.money(s.target), t.money(s.groupTarget))}</div>
-        <div className="animate-breathe text-white/55">{t.waitingForVip(vipName)}</div>
-      </Big>
+      <div className="flex flex-1 flex-col gap-4">
+        <Big>
+          <IconBadge gold><Hourglass className="size-8" strokeWidth={1.75} /></IconBadge>
+          <div className="max-w-xs text-white/60">{t.howWin(t.money(s.target), t.money(s.groupTarget))}</div>
+          <div className="animate-breathe text-white/55">{t.waitingForVip(vipName)}</div>
+        </Big>
+        <SavedGame lang={lang} act={act} />
+      </div>
     );
   }
   return (
-    <div className="animate-enter card flex flex-col gap-5 p-4">
-      <div className="text-lg font-semibold">{t.setupTitle}</div>
-      <div className="text-sm text-white/60">{t.howTo}</div>
-      <Choice label={t.targetLabel} hint={t.targetHint} value={s.target} onPick={(target) => set({ target })}
-        options={TARGET_OPTIONS.map((v) => ({ value: v, label: t.money(v) }))} />
-      <Choice label={t.groupTargetLabel} value={s.groupTarget} onPick={(groupTarget) => set({ groupTarget })}
-        options={GROUP_TARGET_OPTIONS.map((v) => ({ value: v, label: t.money(v) }))} />
-      <button className="btn btn-primary mt-1 py-4 text-lg" disabled={players < MIN_PLAYERS} onClick={() => act({ type: 'BEGIN' })}>
-        <Play className="size-5 fill-current" /> {t.begin}
-      </button>
-      {players < MIN_PLAYERS && <div className="-mt-2 text-center text-sm text-white/50">{t.needPlayers(MIN_PLAYERS)}</div>}
+    <div className="flex flex-col gap-4">
+      <div className="animate-enter card flex flex-col gap-5 p-4">
+        <div className="text-lg font-semibold">{t.setupTitle}</div>
+        <div className="text-sm text-white/60">{t.howTo}</div>
+        <Choice label={t.targetLabel} hint={t.targetHint} value={s.target} onPick={(target) => set({ target })}
+          options={TARGET_OPTIONS.map((v) => ({ value: v, label: t.money(v) }))} />
+        <Choice label={t.groupTargetLabel} value={s.groupTarget} onPick={(groupTarget) => set({ groupTarget })}
+          options={GROUP_TARGET_OPTIONS.map((v) => ({ value: v, label: t.money(v) }))} />
+        <Choice label={t.bidSecondsLabel} hint={t.bidTimeHint} value={s.bidSeconds} onPick={(bidSeconds) => set({ bidSeconds })}
+          options={BID_SECONDS_OPTIONS.map((v) => ({ value: v, label: t.seconds(v) }))} />
+        <button className="btn btn-primary mt-1 py-4 text-lg" disabled={players < MIN_PLAYERS} onClick={() => act({ type: 'BEGIN' })}>
+          <Play className="size-5 fill-current" /> {t.begin}
+        </button>
+        {players < MIN_PLAYERS && <div className="-mt-2 text-center text-sm text-white/50">{t.needPlayers(MIN_PLAYERS)}</div>}
+      </div>
+      <SavedGame lang={lang} act={act} />
     </div>
   );
 }
 
-function Wallet({ h, state, t }: { h: PlayerState; state: WsPublicState; t: Texts }) {
+function Wallet({ h, state, t }: { h: Me; state: WsPublicState; t: Texts }) {
   const cap = capital(h);
   const progress = Math.max(0, Math.min(1, cap / state.settings.target));
   return (
@@ -134,7 +309,10 @@ function Wallet({ h, state, t }: { h: PlayerState; state: WsPublicState; t: Text
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
         <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${progress * 100}%` }} />
       </div>
-      <div className="text-right text-xs text-white/40 tabular-nums">{t.ofTarget(t.money(state.settings.target))}</div>
+      <div className="flex items-center justify-between text-xs text-white/40">
+        <span className="flex items-center gap-1"><Lock className="size-3" /> {t.privateHint}</span>
+        <span className="tabular-nums">{t.ofTarget(t.money(state.settings.target))}</span>
+      </div>
     </div>
   );
 }
@@ -164,8 +342,8 @@ function CompanyCard({ state, c, player, t }: { state: WsPublicState; c: number;
   );
 }
 
-function RecentLog({ state, player, t }: { state: WsPublicState; player: Lookup; t: Texts }) {
-  const lines = state.log.slice(-3);
+function RecentLog({ state, notes, player, t, showPublic = true }: { state: WsPublicState; notes: LogEntry[]; player: Lookup; t: Texts; showPublic?: boolean }) {
+  const lines = [...(showPublic ? state.log : []), ...notes].sort((x, y) => x.seq - y.seq).slice(-3);
   if (!lines.length) return null;
   return (
     <div className="flex flex-col gap-1.5">
@@ -184,39 +362,48 @@ function RecentLog({ state, player, t }: { state: WsPublicState; player: Lookup;
 
 // ---------- my turn ----------
 
-function PreRoll({ h, t, act }: { h: PlayerState; t: Texts; act: Act }) {
+function Shop({ h, t, act }: { h: Me; t: Texts; act: Act }) {
   const cars: CarKind[] = ['scrap', 'sport'];
+  if (h.car && h.insured) return null;
   return (
-    <>
-      <Big>
-        <IconBadge gold><Dices className="size-9" strokeWidth={1.6} /></IconBadge>
-        <div className="text-3xl font-semibold tracking-tight">{t.yourTurn}</div>
-      </Big>
-      {(!h.car || !h.insured) && (
-        <Section title={t.shop}>
-          {!h.car && cars.map((car) => (
-            <div key={car} className="flex flex-col gap-1">
-              <RowButton onClick={() => act({ type: 'BUY_CAR', car })} disabled={h.cash < CARS[car].price} detail={t.money(CARS[car].price)}>
-                <CarFront className="size-5" /> {t.cars[car]}
-              </RowButton>
-              <div className="px-1 text-xs text-white/45">{t.carHint[car]}</div>
-            </div>
-          ))}
-          {!h.insured && (
-            <div className="flex flex-col gap-1">
-              <RowButton onClick={() => act({ type: 'INSURE' })} disabled={h.cash < INSURANCE} detail={t.money(INSURANCE)}>
-                <ShieldCheck className="size-5" /> {t.insured}
-              </RowButton>
-              <div className="px-1 text-xs text-white/45">{t.insureHint}</div>
-            </div>
-          )}
-        </Section>
+    <Section title={t.shop}>
+      {!h.car && cars.map((car) => (
+        <div key={car} className="flex flex-col gap-1">
+          <RowButton onClick={() => act({ type: 'BUY_CAR', car })} disabled={h.cash < CARS[car].price} detail={t.money(CARS[car].price)}>
+            <CarFront className="size-5" /> {t.cars[car]}
+          </RowButton>
+          <div className="px-1 text-xs text-white/45">{t.carHint[car]}</div>
+        </div>
+      ))}
+      {!h.insured && (
+        <div className="flex flex-col gap-1">
+          <RowButton onClick={() => act({ type: 'INSURE' })} disabled={h.cash < INSURANCE} detail={t.money(INSURANCE)}>
+            <ShieldCheck className="size-5" /> {t.insured}
+          </RowButton>
+          <div className="px-1 text-xs text-white/45">{t.insureHint}</div>
+        </div>
       )}
-    </>
+    </Section>
   );
 }
 
-function BankStep({ state, me, h, player, t, act }: { state: WsPublicState; me: string; h: PlayerState; player: Lookup; t: Texts; act: Act }) {
+function RollPrompt({ state, t }: { state: WsPublicState; t: Texts }) {
+  const p = state.pending;
+  if (!p) return null;
+  const hint = p.kind === 'shareHit' ? t.rollHint.shareHit(t.bank(p.bank))
+    : p.kind === 'shareAmount' ? t.rollHint.shareAmount(p.share)
+    : p.kind === 'swAmount' ? t.rollHint.swAmount(t.groups[p.group])
+    : t.rollHint[p.kind];
+  return (
+    <Big>
+      <IconBadge gold><Dices className="size-9" strokeWidth={1.6} /></IconBadge>
+      <div className="text-2xl font-semibold tracking-tight">{t.rollFor[p.kind]}</div>
+      <div className="max-w-xs text-white/60">{hint}</div>
+    </Big>
+  );
+}
+
+function BankStep({ state, me, h, player, t, act }: { state: WsPublicState; me: string; h: Me; player: Lookup; t: Texts; act: Act }) {
   const v = state.bankVisit!;
   const bank = BANKS[v.b];
   const sold = Object.values(state.funds[v.b]).reduce((a, b) => a + b, 0);
@@ -252,11 +439,18 @@ function BankStep({ state, me, h, player, t, act }: { state: WsPublicState; me: 
   );
 }
 
-function MyStep({ state, me, h, player, t, act }: { state: WsPublicState; me: string; h: PlayerState; player: Lookup; t: Texts; act: Act }) {
+function MyStep({ state, me, h, notes, player, t, act }: { state: WsPublicState; me: string; h: Me; notes: LogEntry[]; player: Lookup; t: Texts; act: Act }) {
   const sq = square(h.pos);
   switch (state.step) {
     case 'pre':
-      return <PreRoll h={h} t={t} act={act} />;
+      return (
+        <Big>
+          <IconBadge gold><Dices className="size-9" strokeWidth={1.6} /></IconBadge>
+          <div className="text-3xl font-semibold tracking-tight">{t.yourTurn}</div>
+        </Big>
+      );
+    case 'roll':
+      return <RollPrompt state={state} t={t} />;
     case 'buy':
       return sq.kind === 'company' ? <CompanyCard state={state} c={sq.c} player={player} t={t} /> : null;
     case 'bank':
@@ -310,7 +504,7 @@ function MyStep({ state, me, h, player, t, act }: { state: WsPublicState; me: st
       return (
         <div className="flex flex-col gap-3">
           <div className="text-sm text-white/50">{t.landedOn(squareName(t, h.pos))}</div>
-          <RecentLog state={state} player={player} t={t} />
+          <RecentLog state={state} notes={notes} player={player} t={t} />
           {h.cash < 0 && <div className="animate-enter rounded-2xl border border-bad/40 bg-bad/10 p-3 text-sm text-bad">{t.inDebt(t.money(-h.cash))}</div>}
         </div>
       );
@@ -319,10 +513,14 @@ function MyStep({ state, me, h, player, t, act }: { state: WsPublicState; me: st
   }
 }
 
-function MyBottom({ state, me, h, t, act }: { state: WsPublicState; me: string; h: PlayerState; t: Texts; act: Act }) {
+function MyBottom({ state, me, h, t, act }: { state: WsPublicState; me: string; h: Me; t: Texts; act: Act }) {
   const sq = square(h.pos);
   const roll = (dice?: number) => { navigator.vibrate?.(40); act({ type: 'ROLL', dice }); };
   switch (state.step) {
+    case 'roll':
+      return state.pending ? (
+        <button className="btn btn-primary py-4 text-lg" onClick={() => roll()}><Dices className="size-5" /> {t.rollDice(rollCount(state.pending))}</button>
+      ) : null;
     case 'pre':
       return h.car === 'sport' ? (
         <div className="grid grid-cols-2 gap-2">
@@ -359,7 +557,22 @@ function MyBottom({ state, me, h, t, act }: { state: WsPublicState; me: string; 
 
 // ---------- auction ----------
 
-function AuctionView({ state, me, h, player, t, act }: { state: WsPublicState; me: string; h: PlayerState; player: Lookup; t: Texts; act: Act }) {
+function BidTimer({ a, tvNow }: { a: NonNullable<WsPublicState['auction']>; tvNow: () => number }) {
+  const now = useNow(100, tvNow);
+  const left = Math.max(0, a.deadline - now);
+  const frac = a.limit > 0 ? left / a.limit : 0;
+  return (
+    <div className="flex items-center gap-2">
+      <Timer className={`size-4 ${frac < 0.3 ? 'text-bad' : 'text-white/55'}`} />
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+        <div className={`h-full rounded-full ${frac < 0.3 ? 'bg-bad' : 'bg-accent'}`} style={{ width: `${frac * 100}%` }} />
+      </div>
+      <span className="w-8 text-right text-sm tabular-nums text-white/65">{Math.ceil(left / 1000)}</span>
+    </div>
+  );
+}
+
+function AuctionView({ state, me, h, player, t, act, tvNow }: { state: WsPublicState; me: string; h: Me; player: Lookup; t: Texts; act: Act; tvNow: () => number }) {
   const a = state.auction!;
   const leader = player(a.leader);
   const bidder = player(a.bidders[a.at]);
@@ -376,6 +589,7 @@ function AuctionView({ state, me, h, player, t, act }: { state: WsPublicState; m
         </div>
         <div className="ml-auto">{a.leader === me ? <span className="text-sm text-good">{t.youLead}</span> : leader ? <PlayerChip player={leader} size="sm" /> : <span className="text-sm text-white/45">{t.noBids}</span>}</div>
       </div>
+      {state.step === 'auction' && <BidTimer a={a} tvNow={tvNow} />}
       {myBid && (
         <Section title={t.yourBid} hint={t.passesLeft(PASSES_OUT - (a.passes[me] ?? 0))}>
           <div className="grid grid-cols-2 gap-2">
@@ -402,7 +616,7 @@ function AuctionView({ state, me, h, player, t, act }: { state: WsPublicState; m
 
 // ---------- assets ----------
 
-function Assets({ state, me, h, canManage, t, act }: { state: WsPublicState; me: string; h: PlayerState; canManage: boolean; t: Texts; act: Act }) {
+function Assets({ state, me, h, canManage, t, act }: { state: WsPublicState; me: string; h: Me; canManage: boolean; t: Texts; act: Act }) {
   const companies = ownedCompanies(state.owner, me);
   const shares = state.shares.flatMap((list, b) => list.flatMap((o, i) => (o === me ? [{ b, n: i + 1 }] : [])));
   const funds = state.funds.flatMap((f, b) => (f[me] ? [{ b, n: f[me] }] : []));
@@ -456,15 +670,29 @@ function Assets({ state, me, h, canManage, t, act }: { state: WsPublicState; me:
   );
 }
 
-export default function StockFeverPhone({ state, lobby, me, sendAction }: PhoneGameProps<WsPublicState>) {
+export default function StockFeverPhone({ state, privateState, lobby, me, sendAction, tvNow }: PhoneGameProps<WsPublicState, WsPrivateState>) {
   const t = useT(STRINGS);
   const act: Act = (a) => sendAction(a);
   const player: Lookup = (id) => lobby.players.find((p) => p.id === id);
   const vip = lobby.players.find((p) => p.isVip);
-  const h = state.players[me.id];
   const myTurn = state.phase === 'play' && state.current === me.id;
   const a = state.auction;
   const myBid = state.step === 'auction' && a?.bidders[a.at] === me.id;
+  const save = privateState?.save;
+  const savedKey = useRef<string>(undefined);
+
+  // The VIP's phone keeps the latest save (taken at the start of every turn).
+  useEffect(() => {
+    const key = save ? `${save.id}|${save.savedAt}` : String(save);
+    if (save === undefined || key === savedKey.current) return;
+    savedKey.current = key;
+    try {
+      if (save) localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      else localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // Storage full or blocked (private mode): the game just isn't saved.
+    }
+  }, [save]);
 
   // A little ping when it becomes my turn or my turn to bid.
   const pingKey = myTurn && state.step === 'pre' ? `turn-${state.round}-${state.order.indexOf(me.id)}` : myBid ? `bid-${a!.company}-${a!.high}-${a!.at}` : null;
@@ -475,18 +703,22 @@ export default function StockFeverPhone({ state, lobby, me, sendAction }: PhoneG
   }, [pingKey]);
 
   if (state.phase === 'setup') {
-    return <SetupView state={state} isVip={me.isVip} vipName={vip?.name ?? 'VIP'} players={lobby.players.length} act={act} />;
+    return <SetupView state={state} isVip={me.isVip} vipName={vip?.name ?? 'VIP'} players={lobby.players.length} lang={lobby.lang} act={act} />;
   }
 
+  if (state.phase === 'claim') return <ClaimView state={state} me={me} act={act} />;
+
   if (state.phase === 'gameOver') {
-    const ranked = [...state.order].sort((x, y) => (state.winners.includes(y) ? 1 : 0) - (state.winners.includes(x) ? 1 : 0) || netWorth(state, y) - netWorth(state, x));
+    const res = state.results ?? {};
+    const score = (id: string) => res[id]?.capital ?? 0;
+    const ranked = [...state.order].sort((x, y) => (state.winners.includes(y) ? 1 : 0) - (state.winners.includes(x) ? 1 : 0) || score(y) - score(x));
     const place = ranked.indexOf(me.id) + 1;
     const won = state.winners.includes(me.id);
     return (
       <Big>
         <IconBadge gold={won}>{won ? <Trophy className="size-9" strokeWidth={1.5} /> : <Medal className="size-9" strokeWidth={1.5} />}</IconBadge>
         <div className="text-3xl font-semibold tracking-tight">{won ? t.youWon : place > 0 ? t.place(place) : ''}</div>
-        {h && <div className="text-2xl tabular-nums text-white/75">{t.money(capital(h))}</div>}
+        {res[me.id] && <div className="text-2xl tabular-nums text-white/75">{t.money(res[me.id].capital)}</div>}
         {me.isVip ? (
           <button className="btn btn-primary mt-2 w-full py-4 text-lg" onClick={() => act({ type: 'PLAY_AGAIN' })}>
             <RotateCcw className="size-5" /> {t.playAgain}
@@ -498,7 +730,10 @@ export default function StockFeverPhone({ state, lobby, me, sendAction }: PhoneG
     );
   }
 
-  if (!h) return <Big><IconBadge><Hourglass className="size-8" strokeWidth={1.75} /></IconBadge></Big>;
+  const pub = state.players[me.id];
+  if (!pub || !privateState) return <Big><IconBadge><Hourglass className="size-8" strokeWidth={1.75} /></IconBadge></Big>;
+  const h: Me = { ...pub, ...privateState };
+  const notes = privateState.notes ?? [];
 
   const canManage = state.step === 'auctionPay' ? a?.leader === me.id : myTurn && state.step !== 'auction';
   const cur = player(state.current);
@@ -516,9 +751,9 @@ export default function StockFeverPhone({ state, lobby, me, sendAction }: PhoneG
     <div className={`animate-enter flex flex-col gap-4 ${bottom ? 'pb-28' : ''}`}>
       <Wallet h={h} state={state} t={t} />
       {inAuction ? (
-        <AuctionView state={state} me={me.id} h={h} player={player} t={t} act={act} />
+        <AuctionView state={state} me={me.id} h={h} player={player} t={t} act={act} tvNow={tvNow} />
       ) : myTurn ? (
-        <MyStep state={state} me={me.id} h={h} player={player} t={t} act={act} />
+        <MyStep state={state} me={me.id} h={h} notes={notes} player={player} t={t} act={act} />
       ) : (
         cur && (
           <div className="flex flex-col gap-3">
@@ -526,12 +761,14 @@ export default function StockFeverPhone({ state, lobby, me, sendAction }: PhoneG
               <PlayerChip player={cur} />
               <span className="ml-auto text-right text-sm text-white/55">{t.status[state.step]}</span>
             </div>
-            <RecentLog state={state} player={player} t={t} />
+            <RecentLog state={state} notes={notes} player={player} t={t} showPublic={false} />
           </div>
         )
       )}
+      {myTurn && !inAuction && <Shop h={h} t={t} act={act} />}
       {skip}
       <Assets state={state} me={me.id} h={h} canManage={canManage} t={t} act={act} />
+      {privateState.save && <SaveBackup save={privateState.save} />}
       {bottom && <BottomBar>{bottom}</BottomBar>}
     </div>
   );

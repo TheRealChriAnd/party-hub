@@ -472,6 +472,20 @@ button:disabled {
   from { opacity: 0; transform: translateY(0.75rem) scale(0.7); }
 }
 .sf-pop { animation: sf-pop 0.5s var(--ease-spring) both; }
+/* A piece hops from square to square; walkers swing their legs. */
+@keyframes sf-hop {
+  0% { transform: translateY(0) scaleY(1); }
+  45% { transform: translateY(-1.3rem) scaleY(1.06); }
+  80% { transform: translateY(0) scaleY(0.86); }
+  100% { transform: translateY(0) scaleY(1); }
+}
+.sf-hop { transform-origin: 50% 100%; animation: sf-hop var(--hop, 300ms) ease-out both; }
+@keyframes sf-leg {
+  from { transform: rotate(-26deg); }
+  to { transform: rotate(26deg); }
+}
+.sf-leg-a { animation: sf-leg 0.15s ease-in-out infinite alternate; }
+.sf-leg-b { animation: sf-leg 0.15s ease-in-out infinite alternate-reverse; }
 @media (prefers-reduced-motion: reduce) {
-  .sf-paper, .sf-pop { animation: none; }
+  .sf-paper, .sf-pop, .sf-hop, .sf-leg-a, .sf-leg-b { animation: none; }
 }
