@@ -13,7 +13,7 @@ export default function MexicanTrainPhone({ state, privateState, lobby, me, send
   const [tileId, setTileId] = useState('');
   const tile = hand.find(x => x.id === tileId);
   const legalTrains = (x: Tile) => state.trains.flatMap((tr,i) => {
-    const allowed = state.pendingDouble !== null ? tr.tiles.length > 0 && tr.tiles.at(-1)?.a === state.pendingDouble && tr.tiles.at(-1)?.b === state.pendingDouble : tr.playerId === me.id || tr.open || tr.playerId === null;
+    const allowed = state.pendingDouble !== null ? i === state.pendingTrain : tr.playerId === me.id || tr.open || tr.playerId === null;
     const end = tr.tiles.at(-1)?.b ?? state.round;
     return allowed && fits(x,end) ? [i] : [];
   });
@@ -27,8 +27,9 @@ export default function MexicanTrainPhone({ state, privateState, lobby, me, send
     <div className="grid grid-cols-3 gap-2">{hand.map(x => <button key={x.id} onClick={() => setTileId(x.id)} className={`rounded-xl border px-2 py-3 text-xl font-bold text-zinc-900 transition ${x.id === tileId ? 'border-accent bg-amber-200 ring-2 ring-accent/50' : 'border-white/15 bg-zinc-100'}`}>{label(x)}</button>)}</div>
     {active && <>
       {tile && <><div className="eyebrow">{t.pickTrain}</div><div className="grid grid-cols-2 gap-2">{legalTrains(tile).map(i => <button key={i} className="btn btn-secondary py-3" onClick={() => act({ type: 'PLAY', tileId: tile.id, train: i })}><TrainFront className="size-4"/>{state.trains[i].playerId === null ? t.mexicanTrain : i === myTrain ? t.yourTrain : lobby.players.find(p => p.id === state.trains[i].playerId)?.name}</button>)}</div></>}
-      <button className="btn btn-secondary w-full py-3" disabled={state.hasDrawn} onClick={() => act({ type: 'DRAW' })}><RotateCcw className="size-4"/>{t.draw}</button>
-      {state.hasDrawn && <button className="btn btn-primary w-full py-4" onClick={() => act({ type: 'PASS' })}><Check className="size-5"/>{t.pass}</button>}
+      <button className="btn btn-secondary w-full py-3" disabled={state.hasDrawn || state.pendingDouble === null && state.trains.some(tr => (tr.playerId === me.id || tr.open || tr.playerId === null) && hand.some(x => fits(x, tr.tiles.at(-1)?.b ?? state.round)))} onClick={() => act({ type: 'DRAW' })}><RotateCcw className="size-4"/>{t.draw}</button>
+      {state.hasDrawn && state.pendingDouble === null && state.boneyard === 0 && <button className="btn btn-primary w-full py-4" onClick={() => act({ type: 'PASS' })}><Check className="size-5"/>{t.pass}</button>}
+      {state.pendingDouble !== null && !state.hasDrawn && state.boneyard === 0 && <button className="btn btn-secondary w-full py-3" onClick={() => act({ type: 'PASS' })}>{t.pass}</button>}
     </>}
     {!active && <div className="flex items-center justify-center gap-2 text-sm text-white/40"><CircleHelp className="size-4"/>{t.rules}</div>}
   </div>;

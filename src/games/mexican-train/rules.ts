@@ -5,7 +5,7 @@ export type Settings = { maxPip: number };
 export type PublicState = {
   phase: Phase; settings: Settings; round: number; starter: number; current: number;
   players: string[]; trains: Train[]; boneyard: number; hasDrawn: boolean;
-  pendingDouble: number | null; scores: Record<string, number>; roundScores: Record<string, number>;
+  pendingDouble: number | null; pendingTrain: number | null; scores: Record<string, number>; roundScores: Record<string, number>;
   winner: string | null; lastAction: string;
 };
 export type PrivateState = { hand: Tile[] };

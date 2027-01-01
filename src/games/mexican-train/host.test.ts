@@ -52,4 +52,84 @@ describe('MexicanTrainHost', () => {
     g.act('b', { type: 'DRAW' });
     expect(g.pub()).toEqual(before);
   });
+
+  it('does not let a player play on another player\'s private train', () => {
+    const g = game();
+    g.act('a', { type: 'START' });
+    const own = g.priv('a')!.hand.find(t => t.a === 12 || t.b === 12)!;
+    g.act('a', { type: 'PLAY', tileId: own.id, train: g.pub().trains.length - 1 });
+    const before = g.pub();
+    const illegal = g.priv('b')!.hand.find(t => t.a === 12 || t.b === 12)!;
+    g.act('b', { type: 'PLAY', tileId: illegal.id, train: 0 });
+    expect(g.pub()).toEqual(before);
+  });
+
+  it('makes the player who lays a double cover it before passing the obligation onward', () => {
+    const g = game();
+    g.act('a', { type: 'START' });
+    const train = g.pub().trains.length - 1;
+    const internals = g.host as unknown as { hands: Record<string, { id: string; a: number; b: number }[]>; pile: { id: string; a: number; b: number }[]; trains: { playerId: string | null; tiles: { id: string; a: number; b: number }[]; open: boolean }[]; pendingDouble: number | null; pendingTrain: number | null; current: number };
+    internals.hands.a = [{ id: '4-4', a: 4, b: 4 }, { id: '4-1', a: 4, b: 1 }];
+    internals.hands.b = [{ id: '4-2', a: 4, b: 2 }];
+    internals.trains[train].tiles = [{ id: '12-4-engine', a: 12, b: 4 }];
+    internals.trains[train].playerId = 'a';
+    g.act('a', { type: 'PLAY', tileId: '4-4', train });
+    expect(g.pub().pendingTrain).toBe(train);
+    expect(g.pub().trains[train].open).toBe(true);
+    expect(g.pub().current).toBe(0);
+    const beforeOtherTrain = g.pub();
+    g.act('a', { type: 'PLAY', tileId: '4-1', train: 0 });
+    expect(g.pub()).toEqual(beforeOtherTrain);
+    internals.pile = [{ id: '4-3-drawn', a: 4, b: 3 }];
+    internals.hands.a = [{ id: '4-8', a: 4, b: 8 }];
+    g.act('a', { type: 'DRAW' });
+    expect(g.pub().current).toBe(0);
+    expect(g.pub().hasDrawn).toBe(true);
+    g.act('a', { type: 'PLAY', tileId: '4-3-drawn', train });
+    expect(g.pub().pendingDouble).toBeNull();
+    expect(g.pub().trains[train].tiles.at(-1)).toMatchObject({ a: 4, b: 3 });
+    expect(g.pub().current).toBe(1);
+  });
+
+  it('passes an uncovered double to the next player after one failed draw', () => {
+    const g = game();
+    g.act('a', { type: 'START' });
+    const train = g.pub().trains.length - 1;
+    const internals = g.host as unknown as { hands: Record<string, { id: string; a: number; b: number }[]>; pile: { id: string; a: number; b: number }[]; trains: { playerId: string | null; tiles: { id: string; a: number; b: number }[]; open: boolean }[]; current: number; pendingDouble: number | null; pendingTrain: number | null };
+    internals.hands.a = [{ id: '8-9', a: 8, b: 9 }];
+    internals.hands.b = [{ id: '6-7-b', a: 6, b: 7 }];
+    internals.pile = [{ id: '6-7', a: 6, b: 7 }];
+    internals.trains[train].tiles = [{ id: '12-4', a: 12, b: 4 }];
+    internals.current = 0;
+    g.act('a', { type: 'PLAY', tileId: '8-9', train });
+    expect(g.pub().pendingDouble).toBeNull();
+    internals.hands.a = [{ id: '4-4', a: 4, b: 4 }, { id: '8-9', a: 8, b: 9 }];
+    g.act('a', { type: 'PLAY', tileId: '4-4', train });
+    expect(g.pub().pendingDouble).toBe(4);
+    expect(g.pub().current).toBe(0);
+    g.act('a', { type: 'PLAY', tileId: '8-9', train });
+    expect(g.pub().pendingDouble).toBe(4);
+    internals.pile = [{ id: '6-7', a: 6, b: 7 }];
+    g.act('a', { type: 'DRAW' });
+    expect(g.pub().pendingDouble).toBe(4);
+    expect(g.pub().current).toBe(1);
+    expect(g.pub().hasDrawn).toBe(false);
+    const beforeWrongTrain = g.pub();
+    g.act('b', { type: 'PLAY', tileId: '6-7-b', train: 0 });
+    expect(g.pub()).toEqual(beforeWrongTrain);
+    internals.pile = [{ id: '4-9', a: 4, b: 9 }];
+    g.act('b', { type: 'DRAW' });
+    expect(g.pub().current).toBe(1);
+    expect(g.pub().hasDrawn).toBe(true);
+    g.act('b', { type: 'PLAY', tileId: '4-9', train });
+    expect(g.pub().pendingDouble).toBeNull();
+    expect(g.pub().current).toBe(0);
+  });
+
+  it('caps the board at seven players', () => {
+    const players: PlayerInfo[] = Array.from({ length: 8 }, (_, i) => ({ id: `${i}`, name: `P${i}`, connected: true, isVip: i === 0, colorIdx: i }));
+    const host = new MexicanTrainHost({ players: () => players, update: () => {}, sound: () => {}, now: () => 0 });
+    host.handleAction('0', { type: 'START' });
+    expect((host.getPublicState() as PublicState).phase).toBe('setup');
+  });
 });

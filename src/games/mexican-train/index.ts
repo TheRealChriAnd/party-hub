@@ -8,7 +8,7 @@ const mexicanTrain: GameModule = {
   text: { en: { title: STRINGS.en.title, description: STRINGS.en.description }, sv: { title: STRINGS.sv.title, description: STRINGS.sv.description } },
   icon: TrainFront,
   minPlayers: 2,
-  maxPlayers: 8,
+  maxPlayers: 7,
   showJoinInfo: (state: { phase: string }) => state.phase === 'setup',
   loadHost: async () => { const { createHost } = await import('./host'); return createHost; },
   TVView: lazy(() => import('./TVView')),
