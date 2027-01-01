@@ -25,6 +25,7 @@ and the TV, every phone and the word list follow it.
 | 🎭 **Secret Alliance** (*Hemliga alliansen*) | 5–10 | A hidden-role game. The Alliance (blue) tries to pass 5 blue policies or find the Secret Leader; the Traitors (red) bluff their way to 6 red policies. |
 | 💥 **Wreck Rally** (*Kraschrallyt*) | 1–8 | Everyone races at once on ridiculous vehicles through saws, spikes and mines, using the phone as a gamepad. Cartoon gore included. |
 | 🚂 **Mexican Train** | 2–8 | Build domino trains on the TV while keeping your hand private on your phone; finish each round with the fewest pips. |
+| 🃏 **Stack Sprint** | 2–6 | Race to empty your private stock pile by playing cards from your phone onto ascending shared stacks on the TV. |
 
 ## Run locally
 
