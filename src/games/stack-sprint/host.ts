@@ -11,13 +11,14 @@ export class StackSprintHost implements GameHost {
   private stocks: Record<string, Card[]> = {};
   private discards: Record<string, Card[][]> = {};
   private buildPiles = [0, 0, 0, 0];
+  private buildCounts = [0, 0, 0, 0];
   private winner: string | null = null;
   private lastMove = '';
   constructor(private ctx: GameHostContext, private random: () => number = Math.random) { this.players = ctx.players().map(p => p.id); }
   dispose() {}
   getPrivateState(id: string) { return this.phase === 'playing' ? { hand: (this.hands[id] ?? []).map(c => ({ ...c })), stockTop: this.stocks[id]?.at(-1)?.value ?? null } : null; }
   getPublicState(): PublicState {
-    return { phase: this.phase, players: [...this.players], current: this.current, buildPiles: [...this.buildPiles], handCounts: Object.fromEntries(this.players.map(id => [id, this.hands[id]?.length ?? 0])), stockCounts: Object.fromEntries(this.players.map(id => [id, this.stocks[id]?.length ?? 0])), discardTops: Object.fromEntries(this.players.map(id => [id, (this.discards[id] ?? []).map(p => p.at(-1)?.value ?? 0)])), discardIds: Object.fromEntries(this.players.map(id => [id, (this.discards[id] ?? []).map(p => p.at(-1)?.id ?? -1)])), drawCount: this.drawPile.length, lastMove: this.lastMove, winner: this.winner };
+    return { phase: this.phase, players: [...this.players], current: this.current, buildPiles: [...this.buildPiles], buildCounts: [...this.buildCounts], handCounts: Object.fromEntries(this.players.map(id => [id, this.hands[id]?.length ?? 0])), stockCounts: Object.fromEntries(this.players.map(id => [id, this.stocks[id]?.length ?? 0])), stockTops: Object.fromEntries(this.players.map(id => [id, this.stocks[id]?.at(-1)?.value ?? null])), discardTops: Object.fromEntries(this.players.map(id => [id, (this.discards[id] ?? []).map(p => p.at(-1)?.value ?? 0)])), discardCounts: Object.fromEntries(this.players.map(id => [id, (this.discards[id] ?? []).map(p => p.length)])), discardIds: Object.fromEntries(this.players.map(id => [id, (this.discards[id] ?? []).map(p => p.at(-1)?.id ?? -1)])), drawCount: this.drawPile.length, lastMove: this.lastMove, winner: this.winner };
   }
   onPlayersChanged() { if (this.phase === 'setup') this.players = this.ctx.players().map(p => p.id); }
   handleAction(id: string, raw: GameAction) {
@@ -27,9 +28,10 @@ export class StackSprintHost implements GameHost {
       const cards: Card[] = Array.from({ length: 162 }, (_, i) => ({ id: i, value: (i % 12) + 1 }));
       for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
       this.drawPile = cards;
+      this.buildCounts = [0, 0, 0, 0];
       this.players.forEach((pid) => {
         this.stocks[pid] = this.drawPile.splice(0, 20).reverse();
-        this.hands[pid] = this.drawPile.splice(0, 5);
+       this.hands[pid] = this.drawPile.splice(0, 5);
         if (!this.hands[pid].some(card => card.value === 1)) {
           const one = this.drawPile.findIndex(card => card.value === 1);
           if (one >= 0) [this.hands[pid][0], this.drawPile[one]] = [this.drawPile[one], this.hands[pid][0]];
@@ -56,7 +58,7 @@ export class StackSprintHost implements GameHost {
       if (!Number.isInteger(action.cardId) || !Number.isInteger(action.pile) || action.pile < 0 || action.pile > 3) return;
       const card = this.hands[id].find(c => c.id === action.cardId);
       if (!card || !canBuild(card.value, this.buildPiles[action.pile])) return;
-      this.hands[id] = this.hands[id].filter(c => c.id !== card.id); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value;
+      this.hands[id] = this.hands[id].filter(c => c.id !== card.id); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value; this.buildCounts[action.pile] = card.value === 12 ? 0 : this.buildCounts[action.pile] + 1;
       this.lastMove = `${id} · ${card.value}`;
       if (this.hands[id].length === 0) this.drawHand(id);
       this.ctx.update(); return;
@@ -65,7 +67,7 @@ export class StackSprintHost implements GameHost {
       if (!Number.isInteger(action.pile) || action.pile < 0 || action.pile > 3) return;
       const card = this.stocks[id].at(-1);
       if (!card || !canBuild(card.value, this.buildPiles[action.pile])) return;
-      this.stocks[id].pop(); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value;
+      this.stocks[id].pop(); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value; this.buildCounts[action.pile] = card.value === 12 ? 0 : this.buildCounts[action.pile] + 1;
       this.lastMove = `${id} · ${card.value}`;
       if (!this.stocks[id].length) { this.phase = 'gameOver'; this.winner = id; } this.ctx.update(); return;
     }
@@ -73,7 +75,7 @@ export class StackSprintHost implements GameHost {
       if (!Number.isInteger(action.slot) || action.slot < 0 || action.slot > 3 || !Number.isInteger(action.pile) || action.pile < 0 || action.pile > 3) return;
       const card = this.discards[id][action.slot].at(-1);
       if (!card || !canBuild(card.value, this.buildPiles[action.pile])) return;
-      this.discards[id][action.slot].pop(); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value;
+      this.discards[id][action.slot].pop(); this.buildPiles[action.pile] = card.value === 12 ? 0 : card.value; this.buildCounts[action.pile] = card.value === 12 ? 0 : this.buildCounts[action.pile] + 1;
       this.lastMove = `${id} · ${card.value}`; this.ctx.update();
     }
   }
