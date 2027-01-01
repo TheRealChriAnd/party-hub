@@ -53,6 +53,32 @@ describe('MexicanTrainHost', () => {
     expect(g.pub()).toEqual(before);
   });
 
+  it('opens the player train and advances when the drawn tile is unplayable', () => {
+    const g = game();
+    g.act('a', { type: 'START' });
+    const internal = g.host as unknown as { hands: Record<string, { id: string; a: number; b: number }[]>; pile: { id: string; a: number; b: number }[]; trains: { playerId: string | null; tiles: { id: string; a: number; b: number }[]; open: boolean }[] };
+    internal.hands.a = [{ id: '1-2', a: 1, b: 2 }];
+    internal.pile = [{ id: '3-4', a: 3, b: 4 }];
+    g.act('a', { type: 'DRAW' });
+    expect(g.pub().current).toBe(1);
+    expect(g.pub().hasDrawn).toBe(false);
+    expect(g.pub().trains[0].open).toBe(true);
+    expect(g.priv('a')?.hand).toContainEqual({ id: '3-4', a: 3, b: 4 });
+  });
+
+  it('keeps the turn after drawing a playable tile', () => {
+    const g = game();
+    g.act('a', { type: 'START' });
+    const internal = g.host as unknown as { hands: Record<string, { id: string; a: number; b: number }[]>; pile: { id: string; a: number; b: number }[] };
+    internal.hands.a = [{ id: '1-2', a: 1, b: 2 }];
+    internal.pile = [{ id: '12-3', a: 12, b: 3 }];
+    g.act('a', { type: 'DRAW' });
+    expect(g.pub().current).toBe(0);
+    expect(g.pub().hasDrawn).toBe(true);
+    g.act('a', { type: 'PLAY', tileId: '12-3', train: g.pub().trains.length - 1 });
+    expect(g.pub().current).toBe(1);
+  });
+
   it('does not let a player play on another player\'s private train', () => {
     const g = game();
     g.act('a', { type: 'START' });
