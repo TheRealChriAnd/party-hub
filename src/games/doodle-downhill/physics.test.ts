@@ -8,6 +8,15 @@ import solutions from './solutions.json';
 
 const SOLS = solutions as Record<string, number[][]>;
 const strokesOf = (id: string): Stroke[] => SOLS[id].map((pts) => ({ pts }));
+const run = (course: Course, frames: number, vehicle?: VehicleId) => {
+  const sim = new Sim(course, [], vehicle);
+  const events: string[] = [];
+  for (let i = 0; i < frames && sim.status === 'running'; i++) {
+    sim.step();
+    events.push(...sim.events.map((e) => e.type));
+  }
+  return { sim, events };
+};
 
 describe('Doodle Downhill physics', () => {
   it.each(LEVELS.map((l) => [l.id, l] as const))('level %s can be beaten with its contract', (id, level) => {
@@ -74,16 +83,6 @@ describe('Doodle Downhill physics', () => {
   describe('props and vehicles', () => {
     // Just the start ramp: the sled flies off its end and drops towards the floor.
     const ramp: Course = { ...LEVELS[0], ground: [LEVELS[0].ground[0]], props: [] };
-    const run = (course: Course, frames: number, vehicle?: VehicleId) => {
-      const sim = new Sim(course, [], vehicle);
-      const events: string[] = [];
-      for (let i = 0; i < frames && sim.status === 'running'; i++) {
-        sim.step();
-        events.push(...sim.events.map((e) => e.type));
-      }
-      return { sim, events };
-    };
-
     it('throws the sled back up from a trampoline', () => {
       const sim = new Sim({ ...ramp, bouncers: [[0, 800, 1600, 800]] }, []);
       while (sim.status === 'running' && !sim.events.some((e) => e.type === 'bounce')) sim.step();

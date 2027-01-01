@@ -930,8 +930,8 @@ function BoardImpl({
     decor.sort((a, b) => a.y - b.y);
     clouds.sort((a, b) => a.y - b.y);
     // Moving decor is drawn above the baked image, together with any still item standing in front of it so the overlap stays right.
-    const moving = decor.filter((d) => d.anim);
-    const alive = decor.filter((d) => d.anim || moving.some((m) => d.y > m.y && d.y - m.y < 6 && Math.abs(d.x - m.x) < 3.6));
+    const movingDecor = decor.filter((d) => d.anim);
+    const alive = decor.filter((d) => d.anim || movingDecor.some((m) => d.y > m.y && d.y - m.y < 6 && Math.abs(d.x - m.x) < 3.6));
     const defs = (
       <defs>
         {(Object.keys(PALETTE) as Terrain[]).map((t) => (
