@@ -64,9 +64,15 @@ export class MexicanTrainHost implements GameHost {
       return;
     }
     if (action.type === 'DRAW' && !this.hasDrawn && this.pendingDouble === null && this.legalMoves(id).length === 0) {
-      if (this.pile.length) this.hands[id].push(this.pile.pop()!);
+      if (!this.pile.length) return;
+      const drawn = this.pile.pop()!;
+      this.hands[id].push(drawn);
+      if (this.legalMoves(id, drawn).length === 0) {
+        if (playerTrain >= 0) this.trains[playerTrain].open = true;
+        this.advance();
+        return;
+      }
       this.hasDrawn = true;
-      if (!this.hands[id].some(t => this.legalMoves(id, t).length) && playerTrain >= 0) this.trains[playerTrain].open = true;
       this.ctx.update();
       return;
     }

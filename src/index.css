@@ -1,3 +1,11 @@
+@keyframes mt-end-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+.mt-end-pulse { transform-box: fill-box; transform-origin: center; animation: mt-end-pulse 1.5s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .mt-end-pulse { animation: none; }
+}
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
