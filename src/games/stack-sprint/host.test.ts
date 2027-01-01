@@ -26,6 +26,9 @@ describe('StackSprintHost', () => {
     expect(g.priv('a')?.stockTop).toEqual(expect.any(Number));
     expect(g.pub()).not.toHaveProperty('hands');
     expect(g.pub()).not.toHaveProperty('stocks');
+    expect(g.pub().stockTops.a).toEqual(expect.any(Number));
+    expect(g.pub().discardCounts.a).toEqual([0, 0, 0, 0]);
+    expect(g.pub().buildCounts).toEqual([0, 0, 0, 0]);
   });
 
   it('rejects out-of-turn and nonascending plays', () => {
@@ -46,6 +49,7 @@ describe('StackSprintHost', () => {
     const one = g.priv('a')!.hand.find(card => card.value === 1)!;
     g.act('a', { type: 'PLAY_HAND', cardId: one.id, pile: 0 });
     expect(g.pub().buildPiles[0]).toBe(1);
+    expect(g.pub().buildCounts[0]).toBe(1);
     const discard = g.priv('a')!.hand[0];
     g.act('a', { type: 'END_TURN', cardId: discard.id, slot: 0 });
     expect(g.pub().current).toBe(1);

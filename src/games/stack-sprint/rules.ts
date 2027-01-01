@@ -8,7 +8,10 @@ export type PublicState = {
   handCounts: Record<string, number>;
   stockCounts: Record<string, number>;
   discardTops: Record<string, number[]>;
+  discardCounts: Record<string, number[]>;
   discardIds: Record<string, number[]>;
+  stockTops: Record<string, number | null>;
+  buildCounts: number[];
   drawCount: number;
   lastMove: string;
   winner: string | null;
