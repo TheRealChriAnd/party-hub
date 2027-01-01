@@ -156,8 +156,8 @@ export function atan2(y: number, x: number): number {
   const a = Math.min(ax, ay) / Math.max(ax, ay);
   const s = a * a;
   let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a;
-  if (ay > ax) r = 1.5707963267948966 - r;
-  if (x < 0) r = 3.141592653589793 - r;
+  if (ay > ax) r = Math.PI / 2 - r;
+  if (x < 0) r = Math.PI - r;
   return y < 0 ? -r : r;
 }
 
