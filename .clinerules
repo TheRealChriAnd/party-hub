@@ -1,0 +1,16 @@
+# Token & Cost Optimization Rules
+
+## 1. Context Hygiene (Save Input Tokens)
+- NEVER read `package-lock.json`, `yarn.lock`, `dist/`, `build/`, `node_modules/`, or binary/asset files.
+- Before reading a large file (>300 lines), check structure or grep for the target symbol first.
+- Read only the specific files needed for the current step. Do not preload the entire repository.
+- When running terminal commands, suppress verbose output (e.g., use `--silent` or pipe long logs to `tail -n 40`).
+
+## 2. Concise Output (Save Output Tokens)
+- Keep explanations under 3 sentences. Skip greetings, recaps, and obvious summaries.
+- Use targeted diff edits (`replace_in_file`) instead of rewriting whole files (`write_to_file`) unless creating a new file or changing >50% of its lines.
+- Do not add redundant comments explaining obvious code.
+
+## 3. Architecture & Workflow
+- Keep a compact `ARCHITECTURE.md` (<120 lines) updated with folder layout and shared message/API schemas so you don't need to re-explore the codebase every task.
+- Ask a brief clarifying question before making broad multi-file changes if requirements are ambiguous.

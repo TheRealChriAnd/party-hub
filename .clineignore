@@ -1,0 +1,50 @@
+# Dependencies & Lockfiles (Huge token sinks)
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+bun.lockb
+
+# Build Outputs & Bundler Caches
+dist/
+build/
+out/
+.next/
+.vite/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# Game Media & Binary Assets (Unreadable/useless to LLMs)
+public/assets/
+assets/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.mp3
+*.wav
+*.ogg
+*.mp4
+*.webm
+*.woff
+*.woff2
+*.ttf
+*.eot
+
+# Version Control, Logs & Temp Files
+.git/
+*.log
+npm-debug.log*
+coverage/
+.nyc_output/
+
+# Environment & Local Certs (Security + prevents accidental reads)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
